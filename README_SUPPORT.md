@@ -1,315 +1,186 @@
-# Simple guide: what this project is doing (and where it's going)
+# How this project works
 
-Written to be readable without a hardware background. If you're new here, read
-this first, then the real docs (`readme.md`, `scheduler/README.md`,
-`NEXT_STEPS.md`).
+Updated November 16, 2026 against the implementation at `6506ca5`.
+Start here for the architecture, then use [the command guide](scheduler/README.md),
+[the roadmap](NEXT_STEPS.md), [the implementation checklist](WORK_PLAN.md), and
+[the research questions and reading guide](RESEARCH_GUIDE.md).
 
----
+## The research goal and today's result
 
-## 1. The big idea in one picture
+The proposed research question is: **when prefill and decode work share resources,
+can phase-aware scheduling reduce token latency while preserving throughput and
+keeping prefill waiting time bounded?** The project needs to select whether that
+policy controls compute, endpoint transmission, or NoC router arbitration.
 
-A chatbot (an LLM) answers you in two kinds of steps, and those steps send data
-to each other over a tiny internal network. We are building a simulator to study
-**how that network should decide who goes first when it gets busy.**
+Today the repository is a working synthetic workload and simulation framework.
+It can compare **offline FIFO and shortest-job-first (SJF) compute ordering** and
+select validated hardware configurations. It has not implemented phase-aware
+network arbitration, multi-request arrivals, or per-token latency measurement.
+The existing policy demo demonstrates that compute ordering can unlock overlap;
+it does not establish an improvement in a real accelerator's NoC.
 
-```
-  Your question ──► [ compute ] ──send──► [ compute ] ──send token back──►
-                      rank 0              rank 1
-                        ▲                                   │
-                        └─────────── next step waits ───────┘
-```
+## The three workloads
 
-Right now there are just **two compute units ("ranks") joined by one link**, and
-**one request** flows through them, step by step.
-
----
-
-## 2. Two things that sound similar but are NOT the same
-
-This trips everyone up. There are **two different workloads** in this repo, and
-they use different words. They do not mix.
-
-### Workload A — "prefill / decode" (normal inference) — NOT speculative
-File: `scheduler/workloads/prefill_decode.py`
-
-- **Prefill** = the model reads your *whole prompt* at once. One big step, big
-  data payload (default ~1 MB of activations).
-- **Decode** = the model writes the answer *one token (word-ish) at a time*. Many
-  small steps, tiny payloads (default 4 KB), and each step must wait for the
-  previous token to come back (that's "autoregressive").
-- Nothing here is guessed ahead of time. It's plain, honest, one-at-a-time.
-
-### Workload B — "draft / verify" (speculative decoding) — IS speculative
-File: `scheduler/speculative/speculative_decode.py`
-
-- **Draft tokens** = a small fast model *guesses* the next `K` tokens ahead of
-  time (default K = 4). These are the **speculative** ones — guesses.
-- **Verify** = a big accurate model checks all the guesses at once and says how
-  many it accepts. Accepted guesses are free speed; rejected ones are thrown away.
-- `accepted_tokens` is just a label recorded for the experiment; this baseline
-  only models one round, not the accept/reject/redo loop.
-
-**So, which tokens are speculative?**
-
-| Token word | Workload | Speculative (a guess)? |
+| CLI workload | What the graph models | What it establishes |
 | --- | --- | --- |
-| prefill | A (normal) | No |
-| decode | A (normal) | No |
-| draft | B (speculative) | **Yes** — these are the guesses |
-| verify result | B (speculative) | No (it's the check) |
+| `prefill-decode` | One request through two pipeline stages; both ranks execute prefill and decode | Dependency and communication baseline |
+| `speculative` | Rank 0 drafts K tokens; rank 1 verifies once and sends feedback | One synthetic draft/verify iteration |
+| `policy-demo` | Independent long and short compute tasks; the short task unlocks remote work | A controlled FIFO/SJF scheduling difference |
 
-Draft tokens and prefill/decode tokens never appear together. They are different
-experiments.
-
----
-
-## 3. Priority — is it actually used? (No, not yet)
-
-Every network message gets a sticker. Two stickers exist:
-
-- `phase` = "prefill" or "decode"
-- `comm_priority` = a number (defaults to **0**)
-
-**But nothing reads these stickers.** The network treats every message the same.
-Setting a priority or a phase does **not** make any message go first today. This
-is the single most important limitation: the labels ride along but change nothing.
-
----
-
-## 4. The baseline scheduler — is it round-robin? (No, it's LIFO)
-
-The current scheduling rule lives in
-`scheduler/astra/configs/two_rank/system.json`:
-
-```json
-"scheduling-policy": "LIFO"
-```
-
-**What LIFO means here.** Per the official ASTRA-sim docs, `scheduling-policy`
-sets the priority of **collectives** inside a rank's System layer: LIFO gives the
-*most recently created* collective higher priority; FIFO is the reverse
-(see the link in section 10). So it is **not** round-robin and **not** FIFO.
-
-**Why is LIFO the default?** Two honest reasons:
-
-1. **It's ASTRA-sim's own example default.** The project copied a standard,
-   known-good example config so the simulator would run cleanly. LIFO is a common
-   pick in these examples; it was not chosen to make any research point.
-2. **With one request it changes nothing.** LIFO only matters when *several*
-   collectives are queued at once and compete. Our current workload runs **one
-   request, one thing at a time**, so there is never a queue to reorder. LIFO vs
-   FIFO vs round-robin would all behave identically right now.
-
-**Important nuance for your project.** This policy orders *collectives queued in
-a rank*, not individual packets at a NoC router. A true phase-aware *router*
-arbitration policy is a lower level than this knob. So you can't just flip this
-field to "phase-aware" — that policy doesn't exist in the backend yet (see the
-TODO flowchart in `flowcharts.md`).
-
-**What "baseline" should mean.** Today there is **only this one policy** and **no
-second policy to compare against.** A real study needs you to define an explicit
-phase-unaware baseline (FIFO or round-robin) *and* a phase-aware policy, then run
-both on the *same* busy workload. Until then, "baseline" just means "the plain
-LIFO default we haven't compared against anything."
-
----
-
-## 5. The pieces and how they connect
-
-The data flows left to right. You own the green boxes; the blue boxes are tools
-the project builds inside Docker.
-
-```mermaid
-flowchart LR
-    A["Workload generator<br/>prefill_decode.py / speculative_decode.py"]:::mine
-    B["Event graph<br/>events.json"]:::mine
-    C["Chakra trace converter<br/>spec_to_chakra.py"]:::mine
-    D["Per-rank .et traces<br/>workload.0.et / workload.1.et"]:::data
-    E["ASTRA-sim<br/>analytical network backend"]:::tool
-    F["Results<br/>summary.json (cycle counts)"]:::data
-
-    A --> B --> C --> D --> E --> F
-
-    classDef mine fill:#d8f5d0,stroke:#2e7d32,color:#000;
-    classDef tool fill:#d0e4f5,stroke:#1565c0,color:#000;
-    classDef data fill:#fff3cd,stroke:#b8860b,color:#000;
-```
-
-And here is what actually happens *inside* one autoregressive step of the normal
-prefill/decode workload (two ranks, one link, each step waits for the token to
-come back):
+In `prefill-decode`, rank 0 computes, sends activations, and waits while rank 1
+computes and returns a 4-byte token. That feedback releases the next step.
+Prefill produces the initial token; `--decode-tokens 4` adds four further tokens.
+The defaults are 1,000 microseconds of prefill compute and 100 microseconds of
+decode compute **per rank**, with 1 MiB and 4 KiB activation messages. These are
+chosen inputs, not timings or payloads measured from an LLM.
 
 ```mermaid
 sequenceDiagram
-    participant R0 as Rank 0 (stage 0)
-    participant R1 as Rank 1 (stage 1)
-    Note over R0: compute (prefill = big, decode = small)
-    R0->>R1: send activations (prefill ~1MB / decode ~4KB)
-    Note over R1: compute (stage 1)
-    R1->>R0: send sampled token back (4 bytes)
-    Note over R0: can only now start the NEXT step
+    participant R0 as Rank 0 / pipeline stage 0
+    participant R1 as Rank 1 / pipeline stage 1
+    Note over R0: Compute one prefill or decode step
+    R0->>R1: Activations
+    Note over R1: Compute the same phase
+    R1->>R0: Sampled-token feedback (4 bytes)
+    Note over R0: Next autoregressive step may start
 ```
 
-| Piece | What it is | File / location |
+The speculative graph is separate: draft compute and verification have explicit
+costs. `accepted_tokens` is metadata only; changing it does not model acceptance,
+rejection, rollback, or subsequent iterations. The estimate sweep is also a
+separate formula-based experiment, not an ASTRA-sim measurement.
+
+## What happens in a simulation run
+
+1. `astra/run.py` selects a workload generator and builds an `EventTrace`.
+   `Event` describes COMPUTE, SEND, or RECV operations, rank, dependencies,
+   duration or payload, communication tag, and optional phase.
+2. Validation checks the rank-local dependency graphs and matches SEND/RECV
+   pairs by source, destination, tag, and bytes. Cross-rank work is connected
+   through communication rather than direct cross-rank dependency IDs.
+3. With `--policy fifo` (default) or `--policy sjf`, `apply_schedule()` adds
+   dependencies to serialize compute on one non-preemptive resource per rank.
+   `--policy none` preserves the generator's dependency graph.
+4. `astra/configuration.py` resolves and validates the selected config, checks
+   its rank count against the trace, and holds the exact input bytes in memory.
+5. `tracegen/spec_to_chakra.py` writes one Chakra `.et` file per rank. It preserves
+   dependencies and phase metadata and maps readable tags to numeric tags.
+6. The runner saves the config snapshot and invokes the selected ASTRA analytical
+   backend. A congestion-aware backend models contention at an analytical level;
+   the congestion-unaware backend omits contention modeling.
+7. The runner checks completion for every rank and records rank timing in
+   `summary.json`. `compare_results.py` compares compatible completed runs and
+   optionally plots maximum rank completion cycles.
+
+See [the flowcharts](flowcharts.md) for the implemented and proposed paths.
+
+## Three scheduling controls to keep separate
+
+| Control | Where it acts | Current behavior |
 | --- | --- | --- |
-| Workload generator | Writes down every compute/send/receive step | `scheduler/workloads/`, `scheduler/speculative/` |
-| Event model | The rules for a valid step graph | `scheduler/speculative/event_model.py` |
-| Chakra generator | Translates steps into the simulator's file format | `scheduler/tracegen/spec_to_chakra.py` |
-| ASTRA-sim | The actual network simulator that runs it | built in Docker at `/opt/astra-build` |
-| Runner | Glues it all together, runs the sim, saves results | `scheduler/astra/run.py` |
+| Python `--policy fifo/sjf/none` | Compute dependencies before simulation | Implemented; changes compute order where the graph offers choices |
+| `system.json` `scheduling-policy` | ASTRA system-layer collective scheduling | Bundled baseline uses `LIFO`; this is separate from Python FIFO/SJF |
+| Phase-aware endpoint/router policy | Queue serving competing network messages or flits | Not implemented |
 
-Everything runs inside **Docker**, so you don't install anything but Docker.
+The offline adapter traverses dependencies and matched communication edges
+symbolically. Placement in its order is not a measured completion time. Each
+selection constructs a fresh scheduler with the eligible tasks, so it does not
+retain aging, arrivals, or time-slice state. SJF uses the supplied compute duration;
+that known-duration assumption must be considered when comparing it with a real
+online scheduler. Communication operations are not directly prioritized.
 
----
+`phase` survives into Chakra, and the converter writes `comm_priority` (default
+0), but these attributes do not currently implement a phase-aware network policy.
+Adding a label or changing the collective setting cannot substitute for wiring
+metadata into the queue whose service order the experiment intends to change.
 
-## 6. How to run it
+## How hardware configuration works
 
-From the project root, with Docker running:
+The selectable presets are `two_rank`, `h100_sxm_pair`, `tpu_v3_pair`,
+`ethernet_100g_pair`, and `jalapeno_experimental`. All currently model two endpoints.
+A preset changes network/system inputs; its name does not make it a calibrated
+model of a commercial chip, board, pod, or wafer-scale network.
+
+In [configuration.py](scheduler/astra/configuration.py):
+
+- `available_configs()` lists directories containing all three required files:
+  `system.json`, `network.yml`, and `remote_memory.json`.
+- `resolve_config_dir()` resolves a bare bundled name independently of the working
+  directory; other paths are relative to the process directory (or absolute).
+- `load_config()` validates JSON/YAML, dimensions, numeric inputs, rank count,
+  fixed-duration compute settings, and supported topology names. It accepts
+  `FullyConnected`, `Ring`, and `Switch`; **`Mesh2D` is not accepted**. A two-node
+  ring is rejected for the congestion-aware backend.
+- `HardwareConfig.write_to()` saves the validated bytes. `summary()` records
+  provenance and SHA-256 hashes. Optional `profile.json` stores assumptions and
+  sources and is included in the snapshot.
+
+`roofline-enabled` must be `0`. Compute time comes from workload durations;
+changing `peak-perf` or `local-mem-bw` does not rescale those durations. Default
+`two_rank` links use 50 GB/s and 500 ns; these are synthetic assumptions.
+The Jalapeño preset also uses placeholder values. The complete preset table and
+source caveats are in [the command guide](scheduler/README.md).
+
+To study on-chip tiles or more ranks, first define the mapping and backend.
+Generalize the workload generators and audit rank-dependent code/tests together.
+Changing `npus_count` alone will fail the current two-rank workloads' validation.
+A packet/flit model needs explicit integration; it is not obtained by renaming a
+topology or choosing a chip-inspired preset.
+
+## Run and inspect the framework
+
+Run from the repository root with Docker running:
 
 ```bash
-docker compose build          # first time only (takes a few minutes)
-make simulate                 # run the normal prefill/decode workload
-make speculative              # run the speculative draft/verify workload
-make test                     # run the checks
+docker compose build
+make configs
+make test
+make simulate
+make speculative
+make policy-demo POLICY_DEMO_DIR=results/raw/policy-demo-review
+make simulate CONFIG_DIR=h100_sxm_pair
 ```
 
-Results land in `scheduler/results/raw/<timestamp>-.../summary.json`.
+Choose a new `POLICY_DEMO_DIR` for each repetition; runs refuse to overwrite
+existing output directories. Docker mounts `scheduler/` at `/workspace/scheduler`.
+Source edits are available immediately; dependency/simulator edits require a
+rebuild. No host Python environment is required.
 
----
+Each run saves `events.json`, `workload.<rank>.et`, exact config copies,
+`simulator.log`, and `summary.json` under `scheduler/results/raw/`. Check
+`status: completed` and both rank records. Failures during simulator execution
+retain a failed summary and logs. Input validation errors can occur before a run
+directory is created.
 
-## 7. What is this hardware, really? (It's abstract on purpose)
+Overall completion is **maximum rank completion cycles**, not the sum. Compute
+cycles and exposed communication are simulator statistics; exposed communication
+can include waits. They are not TTFT, per-token latency, link utilization, or host
+runtime. The comparator suppresses speedup ratios for known mismatches in workload,
+backend, revision, rank count, or saved simulator configuration.
 
-Right now a "rank" is just an abstract compute+network endpoint. The code does
-**not** say it's a wafer-scale chip, separate chips, or tiles — it currently
-treats the two ranks as **two pipeline stages** of one model. The link (50 GB/s,
-500 ns) is a generic placeholder, not a measured on-chip wire.
+`tests/test_policy_demo.py` already contains an actual ASTRA integration test,
+and `tests/test_configuration.py` checks presets across both backends when the
+binaries are available. These tests skip their simulator-dependent cases when
+binaries are absent. Other tests cover encoding, scheduling, validation, and
+comparison behavior.
 
-Picking what the hardware *is* is a decision we still have to make.
+## Where to read or change the code
 
----
-
-## 8. How to turn this into a Wafer-Scale-Chip NoC study
-
-A Wafer-Scale Chip (WSC) is one giant chip made of many small **tiles**, all
-wired together by an on-chip network (the **NoC** = Network-on-Chip). To move
-from "two abstract stages" to "a NoC on a WSC," change these things in order:
-
-1. **Decide a rank = a tile on the chip.** Write this down (this is step 2 in
-   `NEXT_STEPS.md`). Everything below depends on it.
-
-2. **Use a real on-chip topology instead of 2 fully-connected nodes.**
-   Edit `scheduler/astra/configs/two_rank/network.yml`. A WSC NoC is usually a
-   **mesh/grid** of many tiles, e.g.:
-   ```yaml
-   topology: [ Mesh2D ]     # instead of FullyConnected
-   npus_count: [ 16 ]       # many tiles, not 2
-   ```
-   (You'll also need to update `scheduler/astra/run.py`, which currently assumes
-   exactly two ranks.)
-
-3. **Use believable on-chip numbers.** On-chip links are very fast and very
-   short, so bandwidth goes up and latency goes down compared to the generic
-   50 GB/s / 500 ns placeholder. Record where your numbers come from.
-
-4. **Create traffic jams.** Generate **many requests at once** so prefill and
-   decode messages actually fight for the same link. With only one request,
-   there is nothing to schedule. (This is step 3 in `NEXT_STEPS.md`.)
-
-5. **Actually make the NoC read the stickers.** Implement two schedulers and
-   compare them on the same workload:
-   - a **baseline** that ignores phase (e.g. FIFO or round-robin), and
-   - a **phase-aware** one (e.g. "let decode go first, but don't let prefill
-     starve").
-   This is the real experiment and the point of the whole project (step 4).
-
-6. **Measure what matters.** Record per-request/per-token numbers like
-   **time to first token (TTFT)** and **time between tokens**, then compare the
-   two schedulers. The runner does not extract these yet.
-
-### Quick "where things are" cheat sheet for the conversion
-
-| To change... | Edit this |
+| Purpose | Files |
 | --- | --- |
-| Topology, number of tiles, link speed | `scheduler/astra/configs/two_rank/network.yml` |
-| The scheduling rule (LIFO today) | `scheduler/astra/configs/two_rank/system.json` |
-| How many requests / the traffic pattern | `scheduler/workloads/prefill_decode.py` |
-| What metadata rides on each message | `scheduler/tracegen/spec_to_chakra.py` |
-| The two-rank assumption in the runner | `scheduler/astra/run.py` |
+| Event fields and graph invariants | `scheduler/speculative/event_model.py` |
+| Prefill/decode and policy demo graphs | `scheduler/workloads/prefill_decode.py`, `scheduler/workloads/policy_demo.py` |
+| Draft/verify graph | `scheduler/speculative/speculative_decode.py` |
+| Policy selection and simulation lifecycle | `scheduler/astra/run.py` |
+| FIFO/SJF/task abstractions | `scheduler/schedulers/` |
+| Hardware resolution, validation, snapshots | `scheduler/astra/configuration.py`, `scheduler/astra/configs/` |
+| Chakra encoding | `scheduler/tracegen/spec_to_chakra.py` |
+| Comparison and chart | `scheduler/compare_results.py` |
+| CPU profiling and separate estimate sweep | `scheduler/profile_workload.py`, `scheduler/experiments/sweep_speculation.py` |
+| Existing checks to extend | `scheduler/tests/` |
 
----
-
-## 10. Documentation to read so you can work on your own
-
-Read these in order. The first group gets you productive in this repo; the second
-group is the outside knowledge you need to actually change the simulator's
-behavior (the NoC scheduling work).
-
-### Group 1 — this repository (read first, ~1 hour)
-
-| Order | File | Why |
-| --- | --- | --- |
-| 1 | `README_SUPPORT.md` (this file) | The plain-English overview you're reading |
-| 2 | `readme.md` | Official top-level: Docker workflow + honest limitations |
-| 3 | `NEXT_STEPS.md` | **The roadmap.** Your actual task list, step by step |
-| 4 | `scheduler/README.md` | Every command, every parameter, output meaning |
-| 5 | `flowcharts.md` | The "current" vs "TODO" data-flow diagrams |
-
-### Group 2 — the code, in dependency order (read with the files open)
-
-| Order | File | What you learn |
-| --- | --- | --- |
-| 1 | `scheduler/speculative/event_model.py` | The core data model: what a valid step graph is |
-| 2 | `scheduler/workloads/prefill_decode.py` | How the normal workload is built |
-| 3 | `scheduler/speculative/speculative_decode.py` | How the speculative workload is built |
-| 4 | `scheduler/tracegen/spec_to_chakra.py` | How steps become Chakra `.et` traces |
-| 5 | `scheduler/astra/run.py` | How it all runs and how results are parsed |
-| 6 | `scheduler/astra/configs/two_rank/*` | The topology / scheduler / memory knobs |
-| 7 | `scheduler/tests/test_workflows.py` | What "correct" means; copy these patterns |
-
-### Group 3 — external docs (the knowledge the repo can't give you)
-
-- **ASTRA-sim docs (start here, most important):**
-  <https://astra-sim.github.io/astra-sim-docs/index.html>
-  - System config (this is where `scheduling-policy: LIFO`, endpoint delay,
-    collectives, etc. are defined):
-    <https://astra-sim.github.io/astra-sim-docs/getting-started/argument-system-config.html>
-- **Analytical network backend docs** (topology, bandwidth, latency — the
-  `network.yml` knobs, and what the analytical model can and cannot tell you):
-  <https://astra-sim.github.io/astra-network-analytical-docs/index.html>
-- **Chakra user guide** (the trace format your converter writes; node types,
-  attributes, dependencies):
-  <https://github.com/astra-sim/chakra/blob/0e3cd40c569f0a4cacb6d961bb56be53407abd2f/USER_GUIDE.md>
-- **ASTRA-sim paper** "Modeling Hierarchical Networks and Disaggregated Systems"
-  (explains wafer-scale nodes and multi-dimensional topologies — directly
-  relevant to the WSC/NoC goal): <https://arxiv.org/abs/2303.14006>
-
-### Background concepts worth a quick read if they're new to you
-
-- **LLM inference: prefill vs decode** — why the first step is compute-heavy and
-  later steps are memory/latency-bound. (Any good "LLM inference explained" post.)
-- **Speculative decoding** — the draft/verify trick (for workload B).
-- **Network-on-Chip (NoC) basics** — routers, links, virtual channels, mesh
-  topology, and arbitration. This is the vocabulary of step 4.
-- **TTFT and inter-token latency** — the metrics you'll report.
-
-### A tip for working without hand-holding
-
-Follow `NEXT_STEPS.md` literally, one numbered step at a time, and do **not**
-skip ahead. Each step ends with a "**Done when:**" line — treat that as your
-definition of finished. Step 2 (writing the experiment spec: "a rank = a tile on
-a WSC," pick a mesh, pick link numbers) is the one to do first, because every
-later step depends on that decision.
-
----
-
-## 11. One-paragraph summary
-
-We built a working pretend world: we describe an LLM's compute-and-send steps,
-turn them into Chakra trace files, and run them through the ASTRA-sim network
-simulator to get timing numbers. Two separate workloads exist — normal
-(prefill/decode) and speculative (draft/verify, where "draft" tokens are the
-guesses). Today only one request runs at a time, the network scheduler is LIFO,
-no phase-aware policy exists, and the phase/priority labels change nothing. To
-make it a real Wafer-Scale-Chip NoC study we need a mesh of many tiles, many
-overlapping requests, per-token metrics, and an actual phase-aware scheduler
-compared against a plain baseline.
+The next useful implementation is request/token identity followed by mixed
+requests, actual event timing, and enforced arrivals. The next research decision
+is which resource the policy will control. [NEXT_STEPS.md](NEXT_STEPS.md) gives the
+milestones; [RESEARCH_GUIDE.md](RESEARCH_GUIDE.md) gives questions and papers for
+making that decision.
