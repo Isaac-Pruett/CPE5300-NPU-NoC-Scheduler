@@ -4,7 +4,21 @@ Run the commands below from the **repository root**, after `docker compose build
 Every Python command and simulator process runs in the project container. Do not
 create a host virtual environment or copy traces into a container by ID.
 
-For what to implement next, see the [project roadmap](../NEXT_STEPS.md).
+For what to implement next, see the [current experiment procedure](../docs/NEXT_STEPS.md).
+
+## Current research focus and command availability
+
+The planned study fixes an eight-chip TP4 prefill / TP4 decode workload and varies
+only networking. This generator and its collective/KV-transfer support are not
+yet implemented. Commands below describe existing runnable workflows; none starts
+the proposed 4P/4D study. See [the student implementation plan](../docs/NEXT_STEPS.md)
+and [hardware targets](../docs/HARDWARE_MODELING.md). The accepted study parameters
+and tiny development case are in [WORKLOAD_SPEC.md](../docs/WORKLOAD_SPEC.md);
+these are planned inputs, not new supported CLI flags.
+
+`make simulate` runs the original two-rank pipeline. `make benchmark` sweeps
+compute policies, not network parameters. Keep those regressions while adding
+the new workload under a separate CLI name.
 
 ## Prefill/decode simulation
 
@@ -206,7 +220,8 @@ are relative to the process working directory; use `./two_rank` to explicitly
 select a local directory with the same name as a preset. Docker commands run
 in `/workspace/scheduler`, with the host `scheduler/` directory mounted there.
 Place custom configs under that directory or supply an additional Docker mount.
-The incomplete `NVIDIA_H100` and `TPU_v3` draft folders are not listed as presets;
+The incomplete `NVIDIA_H100`, `TPU_v3`, and old `workloads` drafts now live in
+`scheduler/astra/config_drafts/` and are not listed as presets;
 the complete presets above are separate from those drafts.
 
 Every `summary.json` now contains a `hardware` record with the preset/directory
@@ -600,6 +615,7 @@ GB/s, not gigabits/s. Profiling writes/replaces files in `traces/`.
 
 To work interactively, use `docker compose run --rm scheduler bash`. To run tests
 and both simulation baselines together, use `make test simulate speculative`.
-Arrival support is validated by 115 passing tests, including release enforcement
-and idle gaps on both analytical backends.
-These checks do not establish hardware calibration.
+The student reported all 115 tests passing on November 29, 2026. The suite includes
+release enforcement and idle-gap checks on both analytical backends. This is a
+reported validation snapshot, not a fresh run during the documentation update,
+and does not establish hardware calibration.
