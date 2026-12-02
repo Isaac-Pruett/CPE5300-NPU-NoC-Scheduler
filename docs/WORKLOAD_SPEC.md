@@ -6,28 +6,28 @@ it using [the implementation plan](NEXT_STEPS.md).
 
 ## Study case
 
-| Parameter | Fixed value |
-| --- | --- |
-| Architecture basis | Llama-3.3-70B-based dense Transformer; synthetic execution trace |
-| Simulated accelerators | 8 |
-| Prefill | Ranks 0–3: one tensor-parallel worker, TP=4 |
-| Decode | Ranks 4–7: one tensor-parallel worker, TP=4 |
-| Layers | 80 |
-| Hidden dimension | 8192 |
-| Attention / KV heads | 64 / 8 |
-| Head dimension | 128 |
-| Batch size | 4 sequences, one batch |
-| Prompt length | 1024 tokens per sequence |
-| Output length | 16 total tokens per sequence |
-| Output convention | First token produced from prefill, followed by 15 incremental decode passes |
-| KV elements | BF16, 2 bytes per element |
-| Collective activations | BF16, 2 bytes per element |
-| Weight precision | Reference metadata only initially; not used to derive compute times |
-| Compute durations | Explicit synthetic inputs; select/document them once, then hold fixed |
-| KV handoff | Bulk after prefill, identical shard layout, 0→4 / 1→5 / 2→6 / 3→7 |
-| Batch overlap | None in the first experiment |
-| Backend | Existing congestion-aware analytical backend |
-| Independent variables | Network bandwidth/latency first; topology separately |
+| Parameter              | Fixed value                                                                 |
+| ---------------------- | --------------------------------------------------------------------------- |
+| Architecture basis     | Llama-3.3-70B-based dense Transformer; synthetic execution trace            |
+| Simulated accelerators | 8                                                                           |
+| Prefill                | Ranks 0–3: one tensor-parallel worker, TP=4                                 |
+| Decode                 | Ranks 4–7: one tensor-parallel worker, TP=4                                 |
+| Layers                 | 80                                                                          |
+| Hidden dimension       | 8192                                                                        |
+| Attention / KV heads   | 64 / 8                                                                      |
+| Head dimension         | 128                                                                         |
+| Batch size             | 4 sequences, one batch                                                      |
+| Prompt length          | 1024 tokens per sequence                                                    |
+| Output length          | 16 total tokens per sequence                                                |
+| Output convention      | First token produced from prefill, followed by 15 incremental decode passes |
+| KV elements            | BF16, 2 bytes per element                                                   |
+| Collective activations | BF16, 2 bytes per element                                                   |
+| Weight precision       | Reference metadata only initially; not used to derive compute times         |
+| Compute durations      | Explicit synthetic inputs; select/document them once, then hold fixed       |
+| KV handoff             | Bulk after prefill, identical shard layout, 0→4 / 1→5 / 2→6 / 3→7           |
+| Batch overlap          | None in the first experiment                                                |
+| Backend                | Existing congestion-aware analytical backend                                |
+| Independent variables  | Network bandwidth/latency first; topology separately                        |
 
 The architectural dimensions above define this synthetic trace. Verify them
 against a pinned upstream model configuration before claiming exact model fidelity.
@@ -35,10 +35,23 @@ The model card is [Meta's Llama 3.3 70B](https://huggingface.co/meta-llama/Llama
 No weights, tokenizer, model download, or inference engine is required to generate
 these traces. The simulation does not evaluate output quality or quantization.
 
-Compute duration values, per-layer compute segmentation, collective placement and
-algorithm still need a documented implementation decision. A model name does not
-supply those timings. Do not claim the workload is fully specified until those
-choices are recorded and frozen. Do not scale durations for different vendors.
+The generator now segments each layer as local attention compute → attention
+ring all-reduce → local MLP compute → MLP ring all-reduce. Each rank's explicit
+per-layer compute budget is split equally in integer microseconds: attention gets
+`total_us // 2` and MLP gets the remainder. For example, a 10 us prefill layer
+becomes 5 us attention plus 5 us MLP; a 3 us decode layer becomes 1 us plus 2 us.
+The split and all four per-operation durations are recorded in trace parameters.
+This is a synthetic modeling assumption, not a measured kernel breakdown.
+
+A decode rank's local attention waits for its own KV receive; its MLP waits for
+its attention collective's local SEND and RECV completion. No extra global
+KV-ready barrier is inserted. Later layers similarly wait for the MLP collective.
+Zero-duration segments remain legal, but ASTRA's minimum compute runtime can add
+a tick per zero-duration event; preserved budgets refer to declared trace durations.
+
+Compute duration values and collective assumptions still need review and freezing
+before comparative runs. A model name does not supply those timings. Do not scale
+durations for different vendors.
 
 ## Prompt KV handoff accounting
 

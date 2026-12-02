@@ -26,15 +26,25 @@ class DisaggregatedPrefillDecodeTests(unittest.TestCase):
         ]
         for phase, ranks in phases:
             for layer in range(2):
-                previous = {
-                    rank: {
-                        event.event_id
-                        for event in trace.events
-                        if event.name == f"{phase}_L{layer}" and event.rank == rank
-                    }
-                    for rank in ranks
-                }
+                previous = {}
                 for operation in ("attn", "mlp"):
+                    compute = {
+                        rank: next(
+                            event
+                            for event in trace.events
+                            if event.name == f"{phase}_L{layer}_{operation}_compute"
+                            and event.rank == rank
+                        )
+                        for rank in ranks
+                    }
+                    if operation == "mlp":
+                        for rank in ranks:
+                            self.assertEqual(
+                                set(compute[rank].dependencies), previous[rank]
+                            )
+                    previous = {
+                        rank: {event.event_id} for rank, event in compute.items()
+                    }
                     for step in range(6):
                         prefix = f"{phase}_L{layer}_{operation}_ring{step}_"
                         events = [
@@ -63,7 +73,8 @@ class DisaggregatedPrefillDecodeTests(unittest.TestCase):
                         next_compute = next(
                             event
                             for event in trace.events
-                            if event.name == f"{phase}_L1" and event.rank == rank
+                            if event.name == f"{phase}_L1_attn_compute"
+                            and event.rank == rank
                         )
                         self.assertEqual(set(next_compute.dependencies), previous[rank])
                 elif phase == "prefill":
@@ -97,10 +108,103 @@ class DisaggregatedPrefillDecodeTests(unittest.TestCase):
             for event in trace.events
             if event.event_type is EventType.COMPUTE and event.phase == "decode"
         ]
-        self.assertEqual(len(decode), 15 * 4)
-        self.assertTrue(any(event.name == "dec15_L0" for event in decode))
-        self.assertFalse(any(event.name == "dec16_L0" for event in decode))
+        self.assertEqual(len(decode), 15 * 4 * 2)
+        self.assertTrue(any(event.name == "dec15_L0_attn_compute" for event in decode))
+        self.assertFalse(any(event.name.startswith("dec16_") for event in decode))
         self.assertEqual(trace.parameters["kv_bytes_per_rank"] * 80, 335_544_320)
+
+    def test_compute_split_preserves_each_rank_layer_budget(self):
+        for prefill_us, decode_us in ((10, 2), (11, 3), (1, 0), (0, 1)):
+            with self.subTest(prefill_us=prefill_us, decode_us=decode_us):
+                trace = build_disaggregated_4p4d(
+                    num_layers=2,
+                    batch_size=1,
+                    prompt_len=16,
+                    decode_passes=2,
+                    prefill_layer_compute_us=prefill_us,
+                    decode_layer_compute_us=decode_us,
+                )
+                for phase, ranks, budget in (
+                    ("prefill", range(4), prefill_us),
+                    ("dec1", range(4, 8), decode_us),
+                    ("dec2", range(4, 8), decode_us),
+                ):
+                    for layer in range(2):
+                        for rank in ranks:
+                            compute = [
+                                event
+                                for event in trace.events
+                                if event.event_type is EventType.COMPUTE
+                                and event.rank == rank
+                                and event.name.startswith(f"{phase}_L{layer}_")
+                            ]
+                            self.assertEqual(len(compute), 2)
+                            self.assertEqual(
+                                [event.duration_us for event in compute],
+                                [budget // 2, budget - budget // 2],
+                            )
+                parameters = trace.parameters
+                self.assertEqual(
+                    parameters["compute_split"],
+                    "equal_integer_us_attention_floor_mlp_remainder",
+                )
+                for phase, budget in (("prefill", prefill_us), ("decode", decode_us)):
+                    self.assertEqual(parameters[f"{phase}_layer_compute_us"], budget)
+                    self.assertEqual(
+                        parameters[f"{phase}_attention_compute_us"], budget // 2
+                    )
+                    self.assertEqual(
+                        parameters[f"{phase}_mlp_compute_us"], budget - budget // 2
+                    )
+
+    def test_decode_local_readiness_and_collective_group_dependencies(self):
+        trace = build_development_trace()
+        by_id = {event.event_id: event for event in trace.events}
+        sends = {
+            event.tag: event.event_id
+            for event in trace.events
+            if event.event_type is EventType.SEND
+        }
+
+        # Include matched communication edges when following cross-rank causality.
+        def ancestors(event_id):
+            pending = [event_id]
+            visited = set()
+            while pending:
+                current = pending.pop()
+                if current in visited:
+                    continue
+                visited.add(current)
+                event = by_id[current]
+                pending.extend(event.dependencies)
+                if event.event_type is EventType.RECV:
+                    pending.append(sends[event.tag])
+            return visited
+
+        kv_receives = {
+            event.rank: event.event_id
+            for event in trace.events
+            if event.event_type is EventType.RECV
+            and event.tag is not None
+            and event.tag.startswith("kv_xfer_")
+        }
+        attention = {
+            event.rank: event
+            for event in trace.events
+            if event.name == "dec1_L0_attn_compute"
+        }
+        self.assertEqual(set(attention), set(range(4, 8)))
+        for rank, event in attention.items():
+            self.assertEqual(event.dependencies, [kv_receives[rank]])
+        for event in trace.events:
+            if event.name == "dec1_L0_mlp_compute":
+                required = ancestors(event.event_id)
+                # A late shard may delay its local attention, but no MLP can
+                # bypass that rank's contribution to the attention collective.
+                self.assertTrue(set(kv_receives.values()) <= required)
+                self.assertTrue(
+                    {item.event_id for item in attention.values()} <= required
+                )
 
     def test_development_case_keeps_one_incremental_decode_pass(self):
         trace = build_development_trace()

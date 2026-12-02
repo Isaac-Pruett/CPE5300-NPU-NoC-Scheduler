@@ -38,6 +38,12 @@ def build_disaggregated_4p4d(
     request_interarrival_us: int | None = None,
     profile: dict[str, Any] | None = None,
 ) -> EventTrace:
+    """Split each synthetic layer budget equally between attention and MLP.
+
+    Durations are integer microseconds: attention gets floor(total / 2), and
+    MLP gets the remainder. This is a fixed modeling assumption, not a measured
+    kernel breakdown. Prefill produces the first token before decode passes.
+    """
     if min(num_layers, batch_size, prompt_len, decode_passes, concurrent_requests) < 1:
         raise ValueError(
             "num_layers, batch_size, prompt_len, decode_passes, and concurrent_requests must all be positive"
@@ -65,6 +71,10 @@ def build_disaggregated_4p4d(
 
     p_us = prefill_layer_compute_us
     d_us = decode_layer_compute_us
+    p_attn_us = p_us // 2
+    p_mlp_us = p_us - p_attn_us
+    d_attn_us = d_us // 2
+    d_mlp_us = d_us - d_attn_us
 
     element_bytes = 2  # BF16 activations and KV state.
     prefill_tp_bytes = batch_size * prompt_len * hidden_size * element_bytes
@@ -151,11 +161,23 @@ def build_disaggregated_4p4d(
     for layer in range(num_layers):
         for r in prefill_ranks:
             append(
-                EventType.COMPUTE, r, f"prefill_L{layer}", "prefill", duration_us=p_us
+                EventType.COMPUTE,
+                r,
+                f"prefill_L{layer}_attn_compute",
+                "prefill",
+                duration_us=p_attn_us,
             )
         append_tp_ring(
             prefill_ranks, f"prefill_L{layer}_attn", "prefill", prefill_tp_bytes
         )
+        for r in prefill_ranks:
+            append(
+                EventType.COMPUTE,
+                r,
+                f"prefill_L{layer}_mlp_compute",
+                "prefill",
+                duration_us=p_mlp_us,
+            )
         append_tp_ring(
             prefill_ranks, f"prefill_L{layer}_mlp", "prefill", prefill_tp_bytes
         )
@@ -191,13 +213,21 @@ def build_disaggregated_4p4d(
                 append(
                     EventType.COMPUTE,
                     r,
-                    f"dec{step}_L{layer}",
+                    f"dec{step}_L{layer}_attn_compute",
                     "decode",
-                    duration_us=d_us,
+                    duration_us=d_attn_us,
                 )
             append_tp_ring(
                 decode_ranks, f"dec{step}_L{layer}_attn", "decode", decode_tp_bytes
             )
+            for r in decode_ranks:
+                append(
+                    EventType.COMPUTE,
+                    r,
+                    f"dec{step}_L{layer}_mlp_compute",
+                    "decode",
+                    duration_us=d_mlp_us,
+                )
             append_tp_ring(
                 decode_ranks, f"dec{step}_L{layer}_mlp", "decode", decode_tp_bytes
             )
@@ -242,6 +272,12 @@ def build_disaggregated_4p4d(
             "prefill_layer_compute_us": p_us,
             "decode_layer_compute_us": d_us,
             "compute_model": "explicit_synthetic",
+            "compute_segmentation": "attention_compute -> attention_ring -> mlp_compute -> mlp_ring",
+            "compute_split": "equal_integer_us_attention_floor_mlp_remainder",
+            "prefill_attention_compute_us": p_attn_us,
+            "prefill_mlp_compute_us": p_mlp_us,
+            "decode_attention_compute_us": d_attn_us,
+            "decode_mlp_compute_us": d_mlp_us,
         },
     )
     trace.validate()
