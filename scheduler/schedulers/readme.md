@@ -1,0 +1,1 @@
+These are the schedulers that we execute on the network (and for legacy code, on the machines individually.) network.py was LLM-generated to hook into the astra scheduler patch, and discovery.py was LLM-generated for wiring convenience (but I don't recall if it is used in the new network workflow). Everything else was not LLM-generated.
