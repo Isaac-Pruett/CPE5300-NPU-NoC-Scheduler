@@ -13,16 +13,21 @@
  
 --- a/include/astra-network-analytical/congestion_aware/Link.h
 +++ b/include/astra-network-analytical/congestion_aware/Link.h
-@@ -13,6 +13,8 @@
+@@ -13,6 +13,13 @@
  using namespace NetworkAnalytical;
  
  namespace NetworkAnalyticalCongestionAware {
 +
 +class PythonLinkScheduler;
++
++struct PendingChunk {
++    std::unique_ptr<Chunk> chunk;
++    EventTime enqueued_at_ns;
++};
  
  /**
   * Link models physical links between two devices.
-@@ -53,7 +55,7 @@
+@@ -53,7 +60,7 @@
      void send(std::unique_ptr<Chunk> chunk) noexcept;
  
      /**
@@ -31,19 +36,21 @@
       * in the pending chunks list.
       */
      void process_pending_transmission() noexcept;
-@@ -91,6 +93,9 @@
-     /// queue of pending chunks
-     std::list<std::unique_ptr<Chunk>> pending_chunks;
+@@ -89,7 +96,10 @@
+     Latency latency;
  
+     /// queue of pending chunks
+-    std::list<std::unique_ptr<Chunk>> pending_chunks;
++    std::list<PendingChunk> pending_chunks;
++
 +    /// Python adapter; null only for direct backend users without a policy.
 +    std::shared_ptr<PythonLinkScheduler> scheduler;
-+
+ 
      /// flag to indicate if the link is busy
      bool busy;
- 
 --- a/congestion_aware/network/Link.cpp
 +++ b/congestion_aware/network/Link.cpp
-@@ -3,14 +3,103 @@
+@@ -3,14 +3,110 @@
  LICENSE file in the root directory of this source tree.
  *******************************************************************************/
  
@@ -112,18 +119,25 @@
 +        }
 +    }
 +
-+    std::size_t choose(const std::list<std::unique_ptr<Chunk>>& pending) noexcept {
++    std::size_t choose(const std::list<PendingChunk>& pending, EventTime now_ns) noexcept {
 +        const auto gil = PyGILState_Ensure();
 +        auto* sizes = PyList_New(static_cast<Py_ssize_t>(pending.size()));
-+        if (sizes == nullptr) python_scheduler_error();
++        auto* enqueued_at_ns = PyList_New(static_cast<Py_ssize_t>(pending.size()));
++        if (sizes == nullptr || enqueued_at_ns == nullptr) python_scheduler_error();
 +        Py_ssize_t index = 0;
-+        for (const auto& chunk : pending) {
-+            auto* size = PyLong_FromUnsignedLongLong(chunk->get_size());
-+            if (size == nullptr) python_scheduler_error();
-+            PyList_SET_ITEM(sizes, index++, size);
++        for (const auto& entry : pending) {
++            auto* size = PyLong_FromUnsignedLongLong(entry.chunk->get_size());
++            auto* enqueued = PyLong_FromUnsignedLongLong(entry.enqueued_at_ns);
++            if (size == nullptr || enqueued == nullptr) python_scheduler_error();
++            PyList_SET_ITEM(sizes, index, size);
++            PyList_SET_ITEM(enqueued_at_ns, index, enqueued);
++            ++index;
 +        }
-+        auto* result = PyObject_CallMethod(adapter, "choose", "(O)", sizes);
++        auto* result = PyObject_CallMethod(
++            adapter, "choose", "(OOK)", sizes, enqueued_at_ns,
++            static_cast<unsigned long long>(now_ns));
 +        Py_DECREF(sizes);
++        Py_DECREF(enqueued_at_ns);
 +        if (result == nullptr) python_scheduler_error();
 +        if (!PyLong_Check(result) || PyBool_Check(result)) {
 +            PyErr_SetString(PyExc_TypeError, "network scheduler must return an integer queue index");
@@ -147,7 +161,7 @@
  
  // declaring static event_queue
  std::shared_ptr<EventQueue> Link::event_queue;
-@@ -45,6 +134,10 @@
+@@ -45,6 +141,10 @@
      assert(bandwidth > 0);
      assert(latency >= 0);
  
@@ -158,7 +172,17 @@
      // convert bandwidth from GB/s to B/ns
      bandwidth_Bpns = bw_GBps_to_Bpns(bandwidth);
  }
-@@ -65,9 +158,11 @@
+@@ -54,7 +154,8 @@
+ 
+     if (busy) {
+         // link is busy, add to pending chunks
+-        pending_chunks.push_back(std::move(chunk));
++        // Record this link's queue entry time, preserving it until selection.
++        pending_chunks.push_back({std::move(chunk), event_queue->get_current_time()});
+     } else {
+         // service this chunk immediately
+         schedule_chunk_transmission(std::move(chunk));
+@@ -65,9 +166,13 @@
      // pending chunk should exist
      assert(pending_chunk_exists());
  
@@ -167,8 +191,10 @@
 -    pending_chunks.pop_front();
 +    // C++ owns transfers and timing; Python alone chooses the waiting index.
 +    auto selected = pending_chunks.begin();
-+    if (scheduler) std::advance(selected, scheduler->choose(pending_chunks));
-+    auto chunk = std::move(*selected);
++    if (scheduler) {
++        std::advance(selected, scheduler->choose(pending_chunks, event_queue->get_current_time()));
++    }
++    auto chunk = std::move(selected->chunk);
 +    pending_chunks.erase(selected);
  
      // service this chunk
