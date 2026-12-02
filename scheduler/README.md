@@ -21,6 +21,86 @@ sweeps, and hardware calibration remain separate work. See
 compute policies, not network parameters. Keep those regressions while adding
 the new workload under a separate CLI name.
 
+## Congestion-aware link scheduling
+
+Compute ordering and network queue service are independent controls:
+
+| Option             | Controls                                           | Choices                                          |
+| ------------------ | -------------------------------------------------- | ------------------------------------------------ |
+| `--policy`         | Offline ordering of compute events                 | Existing discovered Python schedulers, or `none` |
+| `--network-policy` | Next waiting chunk on each analytical network link | Discovered Python schedulers; default `fifo`     |
+
+Rebuild once to compile the backend patch, then run from the repository root:
+
+```bash
+docker compose build
+docker compose run --rm scheduler python -m astra.run \
+  --workload disaggregated-prefill-decode --development-case \
+  --config-dir generic_8rank --policy none --network-policy sjf --timeout 30
+```
+
+The backend embeds CPython and calls `schedulers.network.create_policy(name)`.
+Whenever a link selects waiting work, its adapter creates a ready-set snapshot,
+invokes the actual Python scheduler's `admit(tasks)` and `next()`, and returns the
+selected queue index. C++ owns the transfers and timing, but contains no FIFO/SJF/
+LJF selection algorithms for explicitly configured runs. Editing a Python policy
+changes subsequent runs without rebuilding the simulator. New discoverable
+scheduler classes also become network-policy choices automatically.
+
+Network tasks expose a byte-count `scheduling_cost`; compute tasks continue to
+fall back to `event.duration_us` through `Task.estimated_cost`. Thus the existing
+`ShortestJobFirst` and `LongestJobFirst` select the smallest/largest waiting
+chunk, with FIFO tie-breaking in the network adapter. No fake compute durations
+are used. The adapter currently supplies only queue-local identity, byte size,
+and order, not original endpoints, deadlines, or application traffic classes.
+
+Each selection uses a fresh scheduler instance over the current queue snapshot,
+as with the existing multi-rank compute planner. This avoids stale tasks, but
+stateful policies requiring history across decisions need an extended adapter.
+The same policy name applies to every link; there is no shared cross-link queue.
+The runner explicitly supplies `ASTRA_NETWORK_POLICY` and `ASTRA_SCHEDULER_PATH`
+for each subprocess. Imports execute trusted project Python code. Python errors
+or invalid selections terminate the simulation rather than falling back to a
+C++ policy. Python calls add host execution overhead, not simulated time.
+
+Selection happens only when a link becomes available. An in-flight chunk is
+never preempted, and an idle link serves an arriving chunk immediately. Routes,
+serialization/propagation timing, and completion callbacks are unchanged. FIFO
+preserves the original queue behavior. SJF/LJF can starve other sizes under
+sustained arrivals; neither is deadline-aware, class-aware, or adaptive. This is
+chunk-level analytical link scheduling, not virtual-channel/flit arbitration.
+
+Congestion-aware runs require a rebuilt image containing the
+`analytical-python-scheduler-v1` revision marker, including FIFO runs; old images
+fail early rather than silently using the old implementation. The
+congestion-unaware backend accepts only the FIFO default, which has no
+queue-policy effect there. Each summary records `network_policy` and
+`network_scheduler_implementation` separately from `scheduling_policy`. The existing compute-policy
+comparator warns and suppresses speedup claims when network policies differ;
+it is not yet a dedicated network-policy sweep/report tool.
+
+The tiny workload checks integration, not a scheduling benefit: equal-size
+traffic or links without competing queued chunks can produce identical timing
+for all policies. To measure an effect, use mixed-size transfers contending for
+the same link. `tests/test_link_policy_backend.py` compiles a fixture against the
+container's actual backend sources and checks contended completion order/times,
+non-preemption, equal-size FIFO ties, uncontended equivalence, and invalid-policy
+rejection. It also changes only Python's FIFO implementation and verifies that
+the unchanged native binary changes its completion order, proving the existing
+Python code makes the decision. Run it with:
+
+```bash
+docker compose run --rm scheduler python -m unittest discover \
+  -s tests -p test_link_policy_backend.py -v
+```
+
+The reproducible backend modification lives in
+`patches/analytical-python-scheduler.patch`; it is only a CPython bridge and build
+integration, not a duplicate scheduler implementation. Docker applies it to the
+pinned dependency rather than using the host's potentially different analytical
+checkout. Direct backend users who leave `ASTRA_NETWORK_POLICY` unset retain the
+upstream FIFO path; the runner always explicitly enables the Python adapter.
+
 ## Eight-rank disaggregated prefill/decode
 
 Run the correctness-sized case first:

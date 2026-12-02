@@ -11,6 +11,6 @@ class ShortestJobFirst(PrioHeapOnFIFO):
             tasks = [tasks]
 
         for t in tasks:
-            t.priority = t.event.duration_us
+            t.priority = t.estimated_cost
 
         super().admit(tasks)

@@ -63,6 +63,10 @@ def comparison_warnings(runs: list[Run]) -> list[str]:
             )
         elif any(value != values[0] for value in values[1:]):
             warnings.append(f"Runs differ in {field}.")
+    # Legacy summaries predate selectable link scheduling and used FIFO.
+    network_policies = [run.summary.get("network_policy", "fifo") for run in runs]
+    if any(policy != network_policies[0] for policy in network_policies[1:]):
+        warnings.append("Runs differ in effective network_policy.")
     parameters = [
         {
             key: value

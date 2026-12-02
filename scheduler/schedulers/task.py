@@ -12,6 +12,14 @@ class Task:
     preemptible: bool = False
     priority: int | None = None
     finished: bool = False
+    scheduling_cost: int | None = None
+
+    @property
+    def estimated_cost(self) -> int | None:
+        """Use an explicit policy cost when supplied, otherwise event duration."""
+        if self.scheduling_cost is not None:
+            return self.scheduling_cost
+        return self.event.duration_us
 
     def __lt__(self, other: "Task") -> bool:
         if self.priority is not None and other.priority is not None:  # noqa: SIM102

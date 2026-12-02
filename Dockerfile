@@ -6,7 +6,7 @@ ARG ASTRA_SIM_REF=4ce9ecfe746a3ee5fe47559a11d91644d641fa7f
 ARG BUILD_JOBS=4
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates git build-essential cmake libboost-program-options-dev \
-    protobuf-compiler libprotobuf-dev python3 python3-venv \
+    protobuf-compiler libprotobuf-dev python3 python3-dev python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
 # The host's old/incomplete submodule and generated binaries are never used.
@@ -24,6 +24,12 @@ COPY patches/analytical-single-endpoint.patch /tmp/analytical-single-endpoint.pa
 RUN git -C /opt/astra-sim/extern/network_backend/analytical apply --check /tmp/analytical-single-endpoint.patch \
     && git -C /opt/astra-sim/extern/network_backend/analytical apply /tmp/analytical-single-endpoint.patch \
     && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+analytical-single-endpoint-v1\\n')"
+
+# Bridge link queues to the existing Python schedulers; no C++ policy algorithms.
+COPY patches/analytical-python-scheduler.patch /tmp/analytical-python-scheduler.patch
+RUN git -C /opt/astra-sim/extern/network_backend/analytical apply --check /tmp/analytical-python-scheduler.patch \
+    && git -C /opt/astra-sim/extern/network_backend/analytical apply /tmp/analytical-python-scheduler.patch \
+    && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+analytical-python-scheduler-v1\\n')"
 
 # Opt-in event telemetry records the simulator's own dependency-ready/start/end ticks.
 COPY patches/astra-event-timing.patch /tmp/astra-event-timing.patch

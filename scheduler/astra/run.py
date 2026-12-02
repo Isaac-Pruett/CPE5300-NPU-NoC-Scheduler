@@ -190,6 +190,12 @@ def main() -> None:
         help="Offline non-preemptive compute ordering per rank; none preserves the original graph",
     )
     parser.add_argument(
+        "--network-policy",
+        choices=list(policies),
+        default="fifo",
+        help="Existing Python scheduler used by analytical link queues, independent of --policy; congestion-unaware accepts fifo only",
+    )
+    parser.add_argument(
         "--list-policies",
         action="store_true",
         help="List automatically discovered schedulers and exit",
@@ -277,6 +283,22 @@ def main() -> None:
                 parser.error(str(exc))
             print(f"{directory.name}: {config.num_ranks} ranks — {config.description}")
         return
+    if args.backend == "congestion-unaware" and args.network_policy != "fifo":
+        parser.error(
+            "--network-policy other than fifo requires --backend congestion-aware"
+        )
+    revision_file = Path("/opt/astra-sim-revision")
+    revision = (
+        revision_file.read_text().strip() if revision_file.exists() else "unknown"
+    )
+    if (
+        args.backend == "congestion-aware"
+        and "analytical-python-scheduler-v1" not in revision
+    ):
+        parser.error(
+            "Python --network-policy requires analytical-python-scheduler-v1; "
+            "rebuild the ASTRA-sim image with 'docker compose build'."
+        )
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     if args.jobs is not None:
@@ -410,7 +432,6 @@ def main() -> None:
         f"--network-configuration={output_dir / 'network.yml'}",
         f"--remote-memory-configuration={output_dir / 'remote_memory.json'}",
     ]
-    revision_file = Path("/opt/astra-sim-revision")
     summary = {
         "status": "running",
         "workload": args.workload,
@@ -418,10 +439,12 @@ def main() -> None:
         "timing_source": "synthetic",
         "parameters": trace.parameters,
         "scheduling_policy": args.policy,
+        "network_policy": args.network_policy,
+        "network_scheduler_implementation": "python"
+        if args.backend == "congestion-aware"
+        else "not_applicable",
         "hardware": config.summary(),
-        "astra_sim_revision": revision_file.read_text().strip()
-        if revision_file.exists()
-        else "unknown",
+        "astra_sim_revision": revision,
         "command": command,
     }
     if args.workload == "single-processor-demo":
@@ -440,6 +463,8 @@ def main() -> None:
     try:
         environment = dict(os.environ)
         environment["ASTRA_EVENT_TIMING_DIR"] = str(output_dir)
+        environment["ASTRA_NETWORK_POLICY"] = args.network_policy
+        environment["ASTRA_SCHEDULER_PATH"] = str(Path(__file__).resolve().parents[1])
         with log.open("w") as stream:
             result = subprocess.run(
                 command,

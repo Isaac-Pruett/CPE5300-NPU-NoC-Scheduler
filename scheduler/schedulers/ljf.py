@@ -11,7 +11,7 @@ class LongestJobFirst(PrioHeapOnFIFO):
             tasks = [tasks]
 
         for task in tasks:
-            duration = task.event.duration_us
-            task.priority = -(duration or 0)
+            cost = task.estimated_cost
+            task.priority = -(cost or 0)
 
         super().admit(tasks)

@@ -64,6 +64,39 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("0:first", output.getvalue())
         self.assertIn("N/A", output.getvalue())  # Missing optional compute metrics.
 
+    def test_network_policy_mismatch_suppresses_compute_policy_speedup(self):
+        baseline = load_run(self.make_run("fifo"))
+        candidate = load_run(self.make_run("sjf", 50, "sjf"))
+        baseline.summary["network_policy"] = "fifo"
+        candidate.summary["network_policy"] = "sjf"
+        warnings = comparison_warnings([baseline, candidate])
+        self.assertIn("Runs differ in effective network_policy.", warnings)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_report([baseline, candidate], warnings)
+        self.assertNotIn("2.000x", output.getvalue())
+
+    def test_matching_network_policies_and_legacy_fifo_are_comparable(self):
+        baseline = load_run(self.make_run("fifo"))
+        candidate = load_run(self.make_run("sjf", 50, "sjf"))
+        for backend in ("congestion-aware", "congestion-unaware"):
+            for policy in ("fifo", "sjf", "ljf"):
+                if backend == "congestion-unaware" and policy != "fifo":
+                    continue
+                with self.subTest(backend=backend, policy=policy):
+                    for run in (baseline, candidate):
+                        run.summary["backend"] = backend
+                        run.summary["network_policy"] = policy
+                    self.assertEqual(comparison_warnings([baseline, candidate]), [])
+            baseline.summary.pop("network_policy")
+            candidate.summary["network_policy"] = "fifo"
+            self.assertEqual(comparison_warnings([baseline, candidate]), [])
+            candidate.summary["network_policy"] = "ljf"
+            self.assertIn(
+                "Runs differ in effective network_policy.",
+                comparison_warnings([baseline, candidate]),
+            )
+
     def test_long_compute_orders_are_previewed_without_modifying_saved_order(self):
         run = load_run(self.make_run("long"))
         run.summary["parameters"]["compute_schedule"] = {"0": list(range(100))}
