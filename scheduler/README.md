@@ -146,6 +146,40 @@ non-preemptive compute resource. Compute remains trace-driven; memory capacity,
 shared-memory contention, internal NoC behavior, DVFS, power, and thermals are not
 modeled. This is not a prediction of measured Jetson inference performance.
 
+### Rough embedded computer-vision workload
+
+```bash
+docker compose run --rm scheduler python -m astra.run \
+  --workload embedded-cv --config-dir jetson_orin_nano --policy none \
+  --cv-frames 30 --cv-frame-interval-us 33333
+```
+
+This is a **synthetic batch-1, small-detector-style pipeline**, assuming 640x640
+RGB input and FP16 inference. It is not a benchmark of a named detector or a
+prediction of Jetson performance. The hand-selected per-frame budgets are:
+
+| Stage              | Default budget | Override              |
+| ------------------ | -------------: | --------------------- |
+| Resize/normalize   |           2 ms | `--cv-preprocess-us`  |
+| Detector inference |          20 ms | `--cv-inference-us`   |
+| Box decode / NMS   |           3 ms | `--cv-postprocess-us` |
+
+The total is 25 ms of serialized work per frame, with approximately 30 FPS
+releases by default. `--cv-frame-interval-us 0` makes all frames available at
+zero for a back-to-back run. These times are independent fixed assumptions, not
+derived from peak TFLOPS, memory bandwidth, or sparse INT8 TOPS. Replace them
+with measurements when available; input shape/precision are descriptive metadata.
+
+Each frame waits for its release and the previous frame's postprocessing before
+starting. Overload queues frames without dropping them. All three stages use the
+same non-preemptive resource: no CPU/GPU overlap, camera capture, local-memory
+transfers, or internal NoC traffic are simulated. The trace contains only compute
+events, with no prefill/decode phase labels. FIFO/SJF are also accepted but cannot
+change this explicitly chained order; use the independent-job demo below to
+compare scheduling policies. Existing run outputs include the event trace,
+timings, configuration snapshot, and Gantt chart; per-frame deadline/latency
+summaries are not currently calculated.
+
 ### Single-processor scheduler comparison
 
 ```bash

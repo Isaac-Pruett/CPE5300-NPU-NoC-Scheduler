@@ -26,6 +26,7 @@ from schedulers.task import Task
 from speculative.event_model import EventTrace, EventType
 from speculative.speculative_decode import build_speculative_iteration
 from workloads.disaggregated_prefill_decode import build_disaggregated_4p4d
+from workloads.embedded_cv import build_embedded_cv
 from workloads.policy_demo import build_policy_demo
 from workloads.prefill_decode import add_workload_arguments, build_prefill_decode
 from workloads.single_processor import (
@@ -167,6 +168,7 @@ def main() -> None:
             "speculative",
             "policy-demo",
             "single-processor-demo",
+            "embedded-cv",
         ],
         default="prefill-decode",
     )
@@ -241,6 +243,26 @@ def main() -> None:
         nargs="+",
         help="Explicit non-negative release times, one per single-processor job",
     )
+    cv_options = parser.add_argument_group("Synthetic embedded CV (embedded-cv only)")
+    cv_options.add_argument("--cv-frames", type=int, help="Frame count (default: 30)")
+    cv_options.add_argument(
+        "--cv-frame-interval-us",
+        type=int,
+        help="Frame release interval (default: 33333 us)",
+    )
+    cv_options.add_argument(
+        "--cv-preprocess-us",
+        type=int,
+        help="Resize/normalize budget (default: 2000 us)",
+    )
+    cv_options.add_argument(
+        "--cv-inference-us",
+        type=int,
+        help="Detector inference budget (default: 20000 us)",
+    )
+    cv_options.add_argument(
+        "--cv-postprocess-us", type=int, help="Box decode/NMS budget (default: 3000 us)"
+    )
     args = parser.parse_args()
     if args.list_policies:
         print("none: preserve original workload dependencies")
@@ -279,7 +301,26 @@ def main() -> None:
             "development-case and layer-compute options require disaggregated-prefill-decode"
         )
 
-    if args.workload == "disaggregated-prefill-decode":
+    cv_arguments = {
+        name: getattr(args, f"cv_{name}")
+        for name in (
+            "frames",
+            "frame_interval_us",
+            "preprocess_us",
+            "inference_us",
+            "postprocess_us",
+        )
+        if getattr(args, f"cv_{name}") is not None
+    }
+    if cv_arguments and args.workload != "embedded-cv":
+        parser.error("--cv-* options require --workload embedded-cv")
+
+    if args.workload == "embedded-cv":
+        try:
+            trace = build_embedded_cv(**cv_arguments)
+        except ValueError as exc:
+            parser.error(str(exc))
+    elif args.workload == "disaggregated-prefill-decode":
         if args.policy != "none":
             parser.error(
                 "disaggregated-prefill-decode requires --policy none; "
