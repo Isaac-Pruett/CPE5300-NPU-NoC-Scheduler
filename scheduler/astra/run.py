@@ -25,6 +25,7 @@ from schedulers.scheduler import Scheduler
 from schedulers.task import Task
 from speculative.event_model import EventTrace, EventType
 from speculative.speculative_decode import build_speculative_iteration
+from workloads.disaggregated_prefill_decode import build_disaggregated_4p4d
 from workloads.policy_demo import build_policy_demo
 from workloads.prefill_decode import add_workload_arguments, build_prefill_decode
 from workloads.single_processor import (
@@ -162,6 +163,7 @@ def main() -> None:
         "--workload",
         choices=[
             "prefill-decode",
+            "disaggregated-prefill-decode",
             "speculative",
             "policy-demo",
             "single-processor-demo",
@@ -199,6 +201,21 @@ def main() -> None:
         "--timeout", type=float, default=120, help="Simulator timeout in seconds"
     )
     add_workload_arguments(parser)
+    parser.add_argument(
+        "--development-case",
+        action="store_true",
+        help="Disaggregated workload: one layer, batch 1, prompt 16, one decode pass",
+    )
+    parser.add_argument(
+        "--prefill-layer-compute-us",
+        type=int,
+        help="Disaggregated per-rank layer budget; required for study, development default 10 us",
+    )
+    parser.add_argument(
+        "--decode-layer-compute-us",
+        type=int,
+        help="Disaggregated per-rank layer budget; required for study, development default 2 us",
+    )
     parser.add_argument("--k", type=int, default=4)
     parser.add_argument("--accepted-tokens", type=int, default=3)
     parser.add_argument("--draft-compute-us", type=int, default=100)
@@ -246,13 +263,49 @@ def main() -> None:
         if args.jobs < 1:
             parser.error("--jobs must be positive")
 
-    if args.arrival_interval_us or args.arrival_times_us is not None:
-        if args.workload != "single-processor-demo":
-            parser.error("arrival options are only supported for single-processor-demo")
+    if (
+        args.arrival_interval_us or args.arrival_times_us is not None
+    ) and args.workload != "single-processor-demo":
+        parser.error("arrival options are only supported for single-processor-demo")
     if args.arrival_interval_us < 0:
         parser.error("--arrival-interval-us must be non-negative")
 
-    if args.workload == "prefill-decode":
+    if args.workload != "disaggregated-prefill-decode" and (
+        args.development_case
+        or args.prefill_layer_compute_us is not None
+        or args.decode_layer_compute_us is not None
+    ):
+        parser.error(
+            "development-case and layer-compute options require disaggregated-prefill-decode"
+        )
+
+    if args.workload == "disaggregated-prefill-decode":
+        if args.policy != "none":
+            parser.error(
+                "disaggregated-prefill-decode requires --policy none; "
+                "the generator fixes per-rank compute ordering"
+            )
+
+        prefill_us = args.prefill_layer_compute_us
+        decode_us = args.decode_layer_compute_us
+        if args.development_case:
+            prefill_us = 10 if prefill_us is None else prefill_us
+            decode_us = 2 if decode_us is None else decode_us
+        try:
+            trace = build_disaggregated_4p4d(
+                num_layers=1 if args.development_case else 80,
+                batch_size=1 if args.development_case else 4,
+                prompt_len=16 if args.development_case else 1024,
+                decode_passes=1 if args.development_case else 15,
+                prefill_layer_compute_us=prefill_us,
+                decode_layer_compute_us=decode_us,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+        trace.parameters["workload_case"] = (
+            "development" if args.development_case else "study"
+        )
+    elif args.workload == "prefill-decode":
         trace = build_prefill_decode(
             args.decode_tokens,
             args.prefill_compute_us,

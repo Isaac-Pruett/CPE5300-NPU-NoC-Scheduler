@@ -1,8 +1,19 @@
 """Regression checks for TP4 ring dependencies and fixed study parameters."""
 
+import contextlib
+import csv
 import inspect
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
+from astra.run import BINARIES, main
 from speculative.event_model import EventTrace, EventType
 from workloads.disaggregated_prefill_decode import (
     build_development_trace,
@@ -222,6 +233,163 @@ class DisaggregatedPrefillDecodeTests(unittest.TestCase):
         self.assertEqual(
             sum(event.bytes for event in kv_sends if event.bytes is not None), 65_536
         )
+
+
+class DisaggregatedRunnerTests(unittest.TestCase):
+    def test_invalid_arguments_fail_before_starting_simulation(self):
+        base = [
+            "astra.run",
+            "--workload",
+            "disaggregated-prefill-decode",
+            "--config-dir",
+            "generic_8rank",
+            "--policy",
+            "none",
+        ]
+        cases = (
+            ([], "Explicit prefill_layer_compute_us"),
+            (
+                ["--development-case", "--prefill-layer-compute-us", "-1"],
+                "non-negative",
+            ),
+            (["--development-case", "--policy", "fifo"], "requires --policy none"),
+            (["--development-case", "--config-dir", "two_rank"], "workload requires 8"),
+            (
+                ["--workload", "policy-demo", "--development-case"],
+                "require disaggregated",
+            ),
+            (
+                ["--workload", "policy-demo", "--decode-layer-compute-us", "2"],
+                "require disaggregated",
+            ),
+        )
+        for options, message in cases:
+            with self.subTest(options=options):
+                error = io.StringIO()
+                with (
+                    patch("sys.argv", base + options),
+                    patch(
+                        "astra.run.shutil.which",
+                        side_effect=AssertionError("must not locate binary"),
+                    ),
+                    contextlib.redirect_stderr(error),
+                    self.assertRaises(SystemExit) as raised,
+                ):
+                    main()
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn(message, error.getvalue())
+
+    def test_development_compute_overrides_are_passed_to_generator(self):
+        from workloads.disaggregated_prefill_decode import build_disaggregated_4p4d
+
+        error = io.StringIO()
+        with (
+            patch(
+                "sys.argv",
+                [
+                    "astra.run",
+                    "--workload",
+                    "disaggregated-prefill-decode",
+                    "--development-case",
+                    "--config-dir",
+                    "generic_8rank",
+                    "--policy",
+                    "none",
+                    "--prefill-layer-compute-us",
+                    "0",
+                    "--decode-layer-compute-us",
+                    "3",
+                ],
+            ),
+            patch(
+                "astra.run.build_disaggregated_4p4d", wraps=build_disaggregated_4p4d
+            ) as build,
+            patch("astra.run.shutil.which", return_value=None),
+            contextlib.redirect_stderr(error),
+            self.assertRaises(SystemExit),
+        ):
+            main()
+        self.assertIn("ASTRA-sim binary missing", error.getvalue())
+        build.assert_called_once_with(
+            num_layers=1,
+            batch_size=1,
+            prompt_len=16,
+            decode_passes=1,
+            prefill_layer_compute_us=0,
+            decode_layer_compute_us=3,
+        )
+
+    @unittest.skipUnless(
+        shutil.which(BINARIES["congestion-aware"]), "requires container ASTRA binary"
+    )
+    def test_tiny_workload_completes_with_valid_observed_dependencies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "tiny"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "astra.run",
+                    "--workload",
+                    "disaggregated-prefill-decode",
+                    "--development-case",
+                    "--config-dir",
+                    "generic_8rank",
+                    "--policy",
+                    "none",
+                    "--output-dir",
+                    str(output),
+                    "--timeout",
+                    "30",
+                ],
+                cwd=Path(__file__).resolve().parents[1],
+                capture_output=True,
+                text=True,
+                timeout=45,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            summary = json.loads((output / "summary.json").read_text())
+            self.assertEqual(summary["status"], "completed")
+            self.assertEqual(set(summary["ranks"]), {str(rank) for rank in range(8)})
+            self.assertEqual(summary["parameters"]["workload_case"], "development")
+            self.assertEqual(summary["scheduling_policy"], "none")
+            trace = EventTrace.read_json(output / "events.json")
+            self.assertEqual(len(trace.events), 222)
+            self.assertEqual(summary["event_timing"]["event_count"], len(trace.events))
+            self.assertEqual(len(list(output.glob("workload.*.et"))), 8)
+            for artifact in ("gantt.png", "timesteps.json"):
+                self.assertTrue((output / artifact).is_file())
+            with (output / "event_timing.csv").open(newline="") as stream:
+                rows = {int(row["event_id"]): row for row in csv.DictReader(stream)}
+            self.assertEqual(set(rows), {event.event_id for event in trace.events})
+            kv_sends = [
+                event
+                for event in trace.events
+                if event.event_type is EventType.SEND
+                and event.tag is not None
+                and event.tag.startswith("kv_xfer_")
+            ]
+            self.assertEqual(
+                sum(event.bytes for event in kv_sends if event.bytes is not None),
+                65_536,
+            )
+            for event in trace.events:
+                for dependency in event.dependencies:
+                    self.assertGreaterEqual(
+                        int(rows[event.event_id]["start_cycle"]),
+                        int(rows[dependency]["end_cycle"]),
+                    )
+            attention_ends = [
+                int(rows[event.event_id]["end_cycle"])
+                for event in trace.events
+                if event.name == "dec1_L0_attn_compute"
+            ]
+            for event in trace.events:
+                if event.name == "dec1_L0_mlp_compute":
+                    self.assertGreaterEqual(
+                        int(rows[event.event_id]["start_cycle"]), max(attention_ends)
+                    )
 
 
 if __name__ == "__main__":

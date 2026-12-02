@@ -16,9 +16,12 @@ change. Start with generic parameters, then add verified network-inspired scenar
 for Rubin, MI455X, Ironwood and Jalapeño. These are not yet calibrated chip models.
 
 The existing two-rank pipeline is a regression and learning example, not the
-implementation of this plan. Dedicated workers need a new generator, intra-worker
-communication, KV handoff, validation, and metric extraction. Student-written
-hypotheses/results remain in INFERENCE_STUDY.md.
+implementation of this plan. A separate `disaggregated-prefill-decode` generator
+now supplies dedicated workers, explicit TP rings, and bulk KV handoff. Its tiny
+case runs through ASTRA with `generic_8rank` and `--policy none`; see the
+[command reference](../scheduler/README.md#eight-rank-disaggregated-prefilldecode).
+Full study validation, group/step metric extraction, and frozen network sweeps
+remain. Student-written hypotheses/results remain in INFERENCE_STUDY.md.
 
 The accepted workload is an 80-layer Llama-3.3-70B-based synthetic trace with
 batch 4, 1024 input tokens, 16 total output tokens, and BF16 KV/activations.
@@ -27,13 +30,13 @@ payload buffers. Build and validate a tiny development case before scaling up.
 
 ## Reading order
 
-| Document | Purpose |
-| --- | --- |
-| [Architecture](ARCHITECTURE.md) | Workloads, data flow, scheduling, telemetry, and model limits |
-| [Workload specification](WORKLOAD_SPEC.md) | Accepted study size, tiny case, byte accounting, and laptop constraints |
-| [Next steps](NEXT_STEPS.md) | Student implementation milestones and fixed-network-sweep controls |
-| [Hardware modeling](HARDWARE_MODELING.md) | Target chips, config cleanup, sources, and accuracy gates |
-| [Command reference](../scheduler/README.md) | Docker commands, presets, policies, outputs, and auxiliary workflows |
+| Document                                      | Purpose                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------ |
+| [Architecture](ARCHITECTURE.md)               | Workloads, data flow, scheduling, telemetry, and model limits                  |
+| [Workload specification](WORKLOAD_SPEC.md)    | Accepted study size, tiny case, byte accounting, and laptop constraints        |
+| [Next steps](NEXT_STEPS.md)                   | Student implementation milestones and fixed-network-sweep controls             |
+| [Hardware modeling](HARDWARE_MODELING.md)     | Target chips, config cleanup, sources, and accuracy gates                      |
+| [Command reference](../scheduler/README.md)   | Docker commands, presets, policies, outputs, and auxiliary workflows           |
 | [Inference testing notes](INFERENCE_STUDY.md) | Student's own question, hypothesis, results, interpretation, and AI disclosure |
 
 The former support overview, implementation checklist, and standalone flowcharts
@@ -43,20 +46,20 @@ in the scheduler README, which is also the package's configured readme.
 
 ## Implemented versus planned
 
-| Capability | Current state |
-| --- | --- |
-| Docker build and trace conversion | Implemented; both analytical backends are built |
-| Eight-chip TP4 prefill / TP4 decode and KV handoff | Planned; not implemented |
-| Two-stage prefill/decode workload | One request; explicit phase labels and autoregressive dependencies |
-| Configuration selection | Validated presets or custom directories; exact input snapshots and hashes |
-| Compute scheduling | Discovered FIFO/SJF/LJF, plus `none` where supported; non-preemptive |
-| Arrival times | Enforced for the single-processor demo; network-DAG planner rejects nonzero arrivals |
-| Event observations | Ready/start/end callback timestamps, CSV, transition export, Gantt charts |
-| Single-processor metrics | Callback-based flow/waiting metrics, with analytical references kept separate |
-| Phase-level inference results | Can be derived from current CSV; no automatic request/token metric report |
-| Concurrent inference requests | Not implemented in the prefill/decode generator |
-| Phase-aware network policy | Not implemented; trace phase/priority labels do not arbitrate links |
-| Hardware calibration and detailed NoC | Not implemented |
+| Capability                                         | Current state                                                                        |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Docker build and trace conversion                  | Implemented; both analytical backends are built                                      |
+| Eight-chip TP4 prefill / TP4 decode and KV handoff | Generator and CLI implemented; tiny end-to-end case validated on generic fabric      |
+| Two-stage prefill/decode workload                  | One request; explicit phase labels and autoregressive dependencies                   |
+| Configuration selection                            | Validated presets or custom directories; exact input snapshots and hashes            |
+| Compute scheduling                                 | Discovered FIFO/SJF/LJF, plus `none` where supported; non-preemptive                 |
+| Arrival times                                      | Enforced for the single-processor demo; network-DAG planner rejects nonzero arrivals |
+| Event observations                                 | Ready/start/end callback timestamps, CSV, transition export, Gantt charts            |
+| Single-processor metrics                           | Callback-based flow/waiting metrics, with analytical references kept separate        |
+| Phase-level inference results                      | Can be derived from current CSV; no automatic request/token metric report            |
+| Concurrent inference requests                      | Not implemented in the prefill/decode generator                                      |
+| Phase-aware network policy                         | Not implemented; trace phase/priority labels do not arbitrate links                  |
+| Hardware calibration and detailed NoC              | Not implemented                                                                      |
 
 The student reported 115 tests passing on November 29, 2026. No new test run or
 new experimental result is claimed by this documentation edit. Older timing

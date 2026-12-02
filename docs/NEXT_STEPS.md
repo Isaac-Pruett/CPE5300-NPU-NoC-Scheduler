@@ -1,24 +1,28 @@
 # Implementation plan: fixed eight-chip 4P/4D network study
 
-Updated November 29, 2026. This is a plan for student implementation, not a claim
-that the eight-chip experiment already runs. Existing `make simulate` still runs
-the two-rank pipeline regression.
+Original plan: November 29, 2026. Implementation update: the generator, explicit
+TP4 rings, bulk handoff, runner integration, and `generic_8rank` preset now support
+a validated tiny end-to-end run. The checklist below retains the full study's
+acceptance criteria; full-scale validation, phase metrics, frozen network sweeps,
+and vendor calibration remain unfinished. See the
+[CLI reference](../scheduler/README.md#eight-rank-disaggregated-prefilldecode).
+Existing `make simulate` still runs the two-rank pipeline regression.
 
 ## Agreed experiment
 
 **Question:** How do network bandwidth, latency, and topology affect KV-cache
 handoff and decode timing for a fixed eight-chip disaggregated inference workload?
 
-| Item | Fixed study design |
-| --- | --- |
-| Chips/ranks | Eight, one abstract accelerator per rank |
-| Prefill worker | Ranks 0–3, one worker with tensor parallelism TP=4 |
-| Decode worker | Ranks 4–7, one worker with TP=4 |
-| Request flow | Prefill computation/collectives → bulk KV handoff → autoregressive decode computation/collectives |
-| Initial handoff mapping | 0→4, 1→5, 2→6, 3→7, assuming identical shard layout |
-| Compute model | Fixed documented durations, identical across network runs |
-| Initial control | Same workload, batch schedule, rank placement, precision, collective algorithm, backend and system/memory settings |
-| Independent variables | Network parameters only; bandwidth/latency first, topology separately |
+| Item                    | Fixed study design                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Chips/ranks             | Eight, one abstract accelerator per rank                                                                           |
+| Prefill worker          | Ranks 0–3, one worker with tensor parallelism TP=4                                                                 |
+| Decode worker           | Ranks 4–7, one worker with TP=4                                                                                    |
+| Request flow            | Prefill computation/collectives → bulk KV handoff → autoregressive decode computation/collectives                  |
+| Initial handoff mapping | 0→4, 1→5, 2→6, 3→7, assuming identical shard layout                                                                |
+| Compute model           | Fixed documented durations, identical across network runs                                                          |
+| Initial control         | Same workload, batch schedule, rank placement, precision, collective algorithm, backend and system/memory settings |
+| Independent variables   | Network parameters only; bandwidth/latency first, topology separately                                              |
 
 These are two tensor-parallel workers, not four independent replicas per phase.
 The prefill and decode workers each need a copy of the model sharded over their

@@ -4,24 +4,28 @@
 
 The agreed target is eight ranks: one TP4 prefill worker (0–3) and one TP4 decode
 worker (4–7), connected by explicit KV-cache handoffs. Workload and compute stay
-fixed while network parameters vary. This target is not implemented yet; see
+fixed while network parameters vary. The synthetic generator and runner are now
+implemented, with a tiny end-to-end run validated on `generic_8rank`. Full study
+validation, phase metric extraction, and frozen-input network sweeps remain; see
 [the implementation plan](NEXT_STEPS.md) and [hardware requirements](HARDWARE_MODELING.md).
 
 The planned laptop-scale workload and its development case are specified in
 [WORKLOAD_SPEC.md](WORKLOAD_SPEC.md). No 70B model is loaded during simulation.
 
 The sections below describe the current code. Its event IR has COMPUTE, SEND and
-RECV operations; it does not yet encode native group collectives. TP4 requires
-explicit communication implementation, not just changing the rank count.
+RECV operations; it does not encode native group collectives. The disaggregated
+generator implements TP4 rings explicitly using SEND/RECV dependencies and fixes
+per-rank compute order (`--policy none`).
 
 ## Implemented workloads
 
-| CLI workload | Resources and behavior | Role in this project |
-| --- | --- | --- |
-| `prefill-decode` | Two stages; one prefill pass and sequential decode passes | Existing two-rank regression; not the planned 4P/4D workload |
-| `speculative` | Draft on rank 0; verify once on rank 1 | Separate draft/verify regression |
-| `policy-demo` | Independent long/short tasks with communication dependencies | Controlled compute-ordering comparison |
-| `single-processor-demo` | Independent jobs on one non-preemptive compute resource | Compute scheduler and arrival validation; no network traffic |
+| CLI workload                   | Resources and behavior                                       | Role in this project                                         |
+| ------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| `prefill-decode`               | Two stages; one prefill pass and sequential decode passes    | Existing two-rank regression; not the planned 4P/4D workload |
+| `disaggregated-prefill-decode` | Eight ranks, TP4 workers, explicit rings and bulk KV handoff | Tiny case validated; full network study remains              |
+| `speculative`                  | Draft on rank 0; verify once on rank 1                       | Separate draft/verify regression                             |
+| `policy-demo`                  | Independent long/short tasks with communication dependencies | Controlled compute-ordering comparison                       |
+| `single-processor-demo`        | Independent jobs on one non-preemptive compute resource      | Compute scheduler and arrival validation; no network traffic |
 
 The [prefill/decode generator](../scheduler/workloads/prefill_decode.py) uses
 1,000 us of prefill compute per rank, 100 us per decode step per rank, 1 MiB of
@@ -144,13 +148,13 @@ packet overheads, calibrated KV-cache traffic, or real LLM kernel execution.
 The CPU Transformer profiler and formula-based speculation sweep are separate
 workflows and do not supply the current synthetic workload's timings.
 
-| Concern | Source |
-| --- | --- |
-| Configuration contracts | [configuration.py](../scheduler/astra/configuration.py) |
-| Event contracts | [event_model.py](../scheduler/speculative/event_model.py) |
-| Simulation lifecycle | [run.py](../scheduler/astra/run.py) |
-| Policy discovery | [discovery.py](../scheduler/schedulers/discovery.py) |
-| Timing validation | [event_timing.py](../scheduler/astra/event_timing.py) |
-| Policy result comparison | [compare_results.py](../scheduler/compare_results.py) |
-| Gantt charts | [plot_timeline.py](../scheduler/plot_timeline.py) |
-| Behavioral and simulator checks | [tests](../scheduler/tests/) |
+| Concern                         | Source                                                    |
+| ------------------------------- | --------------------------------------------------------- |
+| Configuration contracts         | [configuration.py](../scheduler/astra/configuration.py)   |
+| Event contracts                 | [event_model.py](../scheduler/speculative/event_model.py) |
+| Simulation lifecycle            | [run.py](../scheduler/astra/run.py)                       |
+| Policy discovery                | [discovery.py](../scheduler/schedulers/discovery.py)      |
+| Timing validation               | [event_timing.py](../scheduler/astra/event_timing.py)     |
+| Policy result comparison        | [compare_results.py](../scheduler/compare_results.py)     |
+| Gantt charts                    | [plot_timeline.py](../scheduler/plot_timeline.py)         |
+| Behavioral and simulator checks | [tests](../scheduler/tests/)                              |

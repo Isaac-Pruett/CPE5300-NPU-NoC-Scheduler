@@ -8,17 +8,50 @@ For what to implement next, see the [current experiment procedure](../docs/NEXT_
 
 ## Current research focus and command availability
 
-The planned study fixes an eight-chip TP4 prefill / TP4 decode workload and varies
-only networking. This generator and its collective/KV-transfer support are not
-yet implemented. Commands below describe existing runnable workflows; none starts
-the proposed 4P/4D study. See [the student implementation plan](../docs/NEXT_STEPS.md)
-and [hardware targets](../docs/HARDWARE_MODELING.md). The accepted study parameters
-and tiny development case are in [WORKLOAD_SPEC.md](../docs/WORKLOAD_SPEC.md);
-these are planned inputs, not new supported CLI flags.
+The study fixes an eight-chip TP4 prefill / TP4 decode workload and varies only
+networking. The synthetic generator, explicit TP rings, bulk KV handoff, and runner
+integration are implemented. The tiny case completes end to end on the generic
+eight-rank fabric. Full study validation, phase metrics, frozen-trace network
+sweeps, and hardware calibration remain separate work. See
+[the implementation plan](../docs/NEXT_STEPS.md),
+[hardware targets](../docs/HARDWARE_MODELING.md), and
+[WORKLOAD_SPEC.md](../docs/WORKLOAD_SPEC.md).
 
 `make simulate` runs the original two-rank pipeline. `make benchmark` sweeps
 compute policies, not network parameters. Keep those regressions while adding
 the new workload under a separate CLI name.
+
+## Eight-rank disaggregated prefill/decode
+
+Run the correctness-sized case first:
+
+```bash
+docker compose run --rm scheduler python -m astra.run \
+  --workload disaggregated-prefill-decode --development-case \
+  --config-dir generic_8rank --policy none --timeout 30
+```
+
+This case uses one layer, batch 1, 16 prompt tokens, and one incremental decode
+pass (two total output tokens). It generates 222 events, including explicit
+attention/MLP rings, four 16 KiB KV handoffs (64 KiB total), and token broadcasts.
+The synthetic per-rank layer budgets default to 10 us prefill and 2 us decode,
+split equally between attention and MLP. Override them with
+`--prefill-layer-compute-us` and `--decode-layer-compute-us`.
+
+Without `--development-case`, the runner uses the accepted study dimensions
+(80 layers, batch 4, 1024 prompt tokens, 15 incremental decode passes). Both layer
+compute budgets must then be supplied explicitly; no hardware timing is inferred.
+Development/layer-budget options are only valid for this workload. It currently
+requires `--policy none`: rank-local dependencies fix compute order, while ASTRA
+simulates communication. Use a matching eight-rank config explicitly; the global
+CLI default remains `two_rank` for existing regressions.
+
+Each run creates a new directory under `scheduler/results/raw/` with all eight
+Chakra traces, the event IR, exact configuration snapshots, `summary.json`,
+`event_timing.csv`, `timesteps.json`, and `gantt.png`. `generic_8rank` is an idealized
+FullyConnected network with 50 GB/s per direction and 500 ns link latency, not a
+vendor model or a finite-capacity shared switch. Successful tiny runs establish
+integration correctness, not calibrated inference performance.
 
 ## Prefill/decode simulation
 
@@ -80,6 +113,7 @@ docker compose run --rm scheduler python -m astra.run --list-configs
 
 | Preset                  | Modeled endpoints                                               | Link GB/s per direction | Link latency (ns) |
 | ----------------------- | --------------------------------------------------------------- | ----------------------: | ----------------: |
+| `generic_8rank`         | Eight synthetic endpoints, TP4 prefill and TP4 decode           |                      50 |               500 |
 | `two_rank` (default)    | Generic baseline pair                                           |                      50 |               500 |
 | `h100_sxm_pair`         | H100 SXM-inspired pair                                          |                     450 |               500 |
 | `tpu_v3_pair`           | TPU v3-inspired pair                                            |                      50 |               500 |
@@ -88,7 +122,8 @@ docker compose run --rm scheduler python -m astra.run --list-configs
 | `jalapeno_experimental` | Experimental OpenAI/Broadcom Jalapeño-inspired pair             |                      50 |               500 |
 
 These are **idealized experiments**, not calibrated hardware models. All presets
-except Jetson have two endpoints; Jetson has one. They use `FullyConnected` and
+except `generic_8rank` and Jetson have two endpoints; those have eight and one,
+respectively. They use `FullyConnected` and
 work with both analytical backends after applying the bundled singleton patch. The H100 preset
 assumes an ideal 450 GB/s per direction to one peer, half the advertised
 [900 GB/s aggregate NVLink bandwidth](https://www.nvidia.com/en-eu/data-center/h100/).

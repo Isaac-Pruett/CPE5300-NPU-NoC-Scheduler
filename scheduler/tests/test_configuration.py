@@ -54,6 +54,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertTrue(
             {
                 "two_rank",
+                "generic_8rank",
                 "h100_sxm_pair",
                 "tpu_v3_pair",
                 "ethernet_100g_pair",
@@ -66,12 +67,56 @@ class ConfigurationTests(unittest.TestCase):
         for name in names:
             for backend in BINARIES:
                 with self.subTest(name=name, backend=backend):
-                    expected_ranks = 1 if name == "jetson_orin_nano" else 2
+                    expected_ranks = {
+                        "jetson_orin_nano": 1,
+                        "generic_8rank": 8,
+                    }.get(name, 2)
                     config = load_config(
                         name, num_ranks=expected_ranks, backend=backend
                     )
                     self.assertEqual(config.directory, CONFIG_ROOT / name)
                     self.assertTrue(config.description)
+
+    def test_generic_8rank_matches_planned_workload_and_fixed_compute(self):
+        for backend in BINARIES:
+            with self.subTest(backend=backend):
+                config = load_config("generic_8rank", num_ranks=8, backend=backend)
+                self.assertEqual(config.num_ranks, 8)
+                files = dict(config.files)
+                network = yaml.safe_load(files["network.yml"])
+                system = json.loads(files["system.json"])
+                memory = json.loads(files["remote_memory.json"])
+                profile = json.loads(files["profile.json"])
+                self.assertEqual(network["topology"], ["FullyConnected"])
+                self.assertEqual(network["npus_count"], [8])
+                self.assertEqual(network["bandwidth"], [50.0])
+                self.assertEqual(network["latency"], [500.0])
+                self.assertEqual(system["scheduling-policy"], "FIFO")
+                self.assertEqual(system["roofline-enabled"], 0)
+                inherited = json.loads(
+                    (CONFIG_ROOT / "two_rank/system.json").read_text()
+                )
+                inherited["scheduling-policy"] = "FIFO"
+                self.assertEqual(system, inherited)
+                self.assertEqual(memory["memory-type"], "NO_MEMORY_EXPANSION")
+                self.assertEqual(profile["status"], "synthetic")
+                self.assertEqual(profile["sources"], [])
+                self.assertEqual(
+                    profile["rank_groups"],
+                    {"prefill": [0, 1, 2, 3], "decode": [4, 5, 6, 7]},
+                )
+                self.assertEqual(
+                    profile["kv_mapping"], {"0": 4, "1": 5, "2": 6, "3": 7}
+                )
+                with self.assertRaisesRegex(
+                    ValueError, "8 ranks but workload requires 2"
+                ):
+                    load_config("generic_8rank", num_ranks=2, backend=backend)
+
+        shutil.copytree(CONFIG_ROOT / "generic_8rank", self.config, dirs_exist_ok=True)
+        self.change("system.json", **{"roofline-enabled": 1})
+        with self.assertRaisesRegex(ValueError, "fixed-duration"):
+            load_config(self.config, num_ranks=8)
 
     def test_jetson_has_one_endpoint_and_reference_memory_values(self):
         config = load_config("jetson_orin_nano", num_ranks=1)
@@ -274,7 +319,15 @@ class HardwareSimulationTests(unittest.TestCase):
                         output = Path(directory) / backend / preset.name
                         config = load_config(preset, backend=backend)
                         arguments = ["--config-dir", preset.name]
-                        if config.num_ranks == 1:
+                        if config.num_ranks == 8:
+                            arguments += [
+                                "--workload",
+                                "disaggregated-prefill-decode",
+                                "--development-case",
+                                "--policy",
+                                "none",
+                            ]
+                        elif config.num_ranks == 1:
                             arguments += ["--workload", "single-processor-demo"]
                         result = run_cli(
                             *arguments,

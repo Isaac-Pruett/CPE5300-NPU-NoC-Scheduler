@@ -1,0 +1,8 @@
+# Synthetic ideal fully connected fabric, not a calibrated accelerator network.
+# Each direct link provides 50 GB/s per direction with 500 ns synthetic latency.
+# No shared switch, finite switch capacity, or switch oversubscription is modeled.
+# TP rings are explicit point-to-point operations in the workload, not this topology.
+topology: [ FullyConnected ]
+npus_count: [ 8 ]
+bandwidth: [ 50.0 ]  # GB/s per direction
+latency: [ 500.0 ]  # ns

@@ -1,0 +1,26 @@
+{
+  "description": "Generic synthetic eight-rank baseline for planned disaggregated 4-prefill/4-decode workloads: ideal FullyConnected fabric, 50 GB/s per direction, 500 ns latency, FIFO, and fixed trace compute durations. Not vendor calibrated.",
+  "status": "synthetic",
+  "sources": [],
+  "rank_groups": {
+    "prefill": [0, 1, 2, 3],
+    "decode": [4, 5, 6, 7]
+  },
+  "kv_mapping": {
+    "0": 4,
+    "1": 5,
+    "2": 6,
+    "3": 7
+  },
+  "assumptions": [
+    "All timing and bandwidth values are synthetic modeling inputs, not measurements or vendor calibration.",
+    "The ideal FullyConnected topology gives each direct link 50 GB/s per direction and 500 ns link latency; it models no shared switch, finite switch capacity, or switch oversubscription.",
+    "TP=4 rings within each rank group are implemented explicitly as point-to-point sends and receives in the workload, not selected by the system collective algorithm fields or a physical Ring topology.",
+    "Bulk KV handoff maps prefill ranks 0, 1, 2, 3 to decode ranks 4, 5, 6, 7 respectively; no remote memory expansion is modeled.",
+    "Compute durations are fixed in the trace; roofline-enabled remains 0 so ASTRA does not replace them with a hardware performance estimate.",
+    "endpoint-delay=10 ns is an inherited synthetic endpoint overhead, separate from the 500 ns network link latency; it is not a measured device delay.",
+    "local-mem-bw=1600 and peak-perf=900 are neutral inherited two_rank reference values, unused for fixed-duration compute with roofline disabled; they are not hardware specifications.",
+    "The inherited active-chunks-per-dimension=1, preferred-dataset-splits=2, ring collective implementations, and collective-optimization=localBWAware are unused collective references for this explicit point-to-point workload, not TP ring or KV routing controls.",
+    "boost-mode=0 is retained from two_rank without vendor tuning. FIFO is the ASTRA system scheduling policy, not a workload-level compute scheduling policy."
+  ]
+}
