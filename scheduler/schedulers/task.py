@@ -13,6 +13,8 @@ class Task:
     priority: int | None = None
     finished: bool = False
     scheduling_cost: int | None = None
+    now_ns: int | None = None
+    enqueued_at_ns: int | None = None
 
     @property
     def estimated_cost(self) -> int | None:

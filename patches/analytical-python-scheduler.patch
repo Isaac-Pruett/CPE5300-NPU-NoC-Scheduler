@@ -103,7 +103,7 @@
 +        if (path == nullptr || PyList_Insert(PySys_GetObject("path"), 0, path) < 0)
 +            python_scheduler_error();
 +        Py_DECREF(path);
-+        auto* module = PyImport_ImportModule("schedulers.network");
++        auto* module = PyImport_ImportModule("schedulers.discovery");
 +        if (module == nullptr) python_scheduler_error();
 +        adapter = PyObject_CallMethod(module, "create_policy", "s", policy);
 +        Py_DECREF(module);
