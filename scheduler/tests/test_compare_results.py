@@ -97,6 +97,101 @@ class ComparisonTests(unittest.TestCase):
                 comparison_warnings([baseline, candidate]),
             )
 
+    def network_policy_runs(self):
+        runs = [
+            load_run(self.make_run("network-fifo", 100)),
+            load_run(self.make_run("network-sjf", 50)),
+        ]
+        for run, policy in zip(runs, ("fifo", "sjf")):
+            run.summary["comparison_axis"] = "network_policy"
+            run.summary["network_policy"] = policy
+        return runs
+
+    def test_network_axis_allows_network_differences_with_fixed_compute_and_events(
+        self,
+    ):
+        runs = self.network_policy_runs()
+        self.assertEqual(runs[0].summary["parameters"], runs[1].summary["parameters"])
+        self.assertEqual(runs[0].events["events"], runs[1].events["events"])
+        for compute_policy in ("fifo", "none"):
+            with self.subTest(compute_policy=compute_policy):
+                for run in runs:
+                    run.summary["scheduling_policy"] = compute_policy
+                    run.summary["parameters"]["scheduling_policy"] = compute_policy
+                warnings = comparison_warnings(runs)
+                self.assertEqual(warnings, [])
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    print_report(runs, warnings)
+                self.assertIn("2.000x", output.getvalue())
+                self.assertIn("network-sjf (sjf)", output.getvalue())
+
+    def test_run_label_uses_axis_and_defaults_to_compute_policy(self):
+        run = load_run(self.make_run("candidate", policy="none"))
+        run.summary["network_policy"] = "sjf-w-aging"
+        self.assertEqual(run.label, "candidate (none)")
+        run.summary["comparison_axis"] = "network_policy"
+        self.assertEqual(run.label, "candidate (sjf-w-aging)")
+        run.summary["comparison_axis"] = "scheduling_policy"
+        self.assertEqual(run.label, "candidate (none)")
+
+    def test_network_axis_must_be_shared_by_all_runs(self):
+        runs = self.network_policy_runs()
+        for axis in (None, "scheduling_policy"):
+            with self.subTest(axis=axis):
+                if axis is None:
+                    runs[1].summary.pop("comparison_axis", None)
+                else:
+                    runs[1].summary["comparison_axis"] = axis
+                warnings = comparison_warnings(runs)
+                self.assertIn("Runs differ in effective network_policy.", warnings)
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    print_report(runs, warnings)
+                self.assertNotIn("2.000x", output.getvalue())
+
+    def test_network_axis_compute_policy_confound_suppresses_speedup(self):
+        runs = self.network_policy_runs()
+        runs[1].summary["scheduling_policy"] = "sjf"
+        runs[1].summary["parameters"]["scheduling_policy"] = "sjf"
+        warnings = comparison_warnings(runs)
+        self.assertTrue(any("scheduling_policy" in warning for warning in warnings))
+        self.assertNotIn("Runs differ in effective network_policy.", warnings)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_report(runs, warnings)
+        self.assertNotIn("2.000x", output.getvalue())
+
+    def test_network_axis_requires_exact_event_lists(self):
+        runs = self.network_policy_runs()
+        original = copy.deepcopy(runs[1].events["events"])
+        changes = {
+            "order": list(reversed(original)),
+            "contents": [dict(original[0], name="different"), original[1]],
+            "length": original[:1],
+        }
+        for name, events in changes.items():
+            with self.subTest(change=name):
+                runs[1].events["events"] = events
+                warnings = comparison_warnings(runs)
+                self.assertTrue(any("event" in warning.lower() for warning in warnings))
+                self.assertNotIn("Runs differ in effective network_policy.", warnings)
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    print_report(runs, warnings)
+                self.assertNotIn("2.000x", output.getvalue())
+
+    def test_network_axis_parameter_confound_suppresses_speedup(self):
+        runs = self.network_policy_runs()
+        runs[1].summary["parameters"]["size"] = 20
+        warnings = comparison_warnings(runs)
+        self.assertIn("Runs differ in workload parameters.", warnings)
+        self.assertNotIn("Runs differ in effective network_policy.", warnings)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_report(runs, warnings)
+        self.assertNotIn("2.000x", output.getvalue())
+
     def test_long_compute_orders_are_previewed_without_modifying_saved_order(self):
         run = load_run(self.make_run("long"))
         run.summary["parameters"]["compute_schedule"] = {"0": list(range(100))}

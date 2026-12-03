@@ -17,9 +17,9 @@ sweeps, and hardware calibration remain separate work. See
 [hardware targets](../docs/HARDWARE_MODELING.md), and
 [WORKLOAD_SPEC.md](../docs/WORKLOAD_SPEC.md).
 
-`make simulate` runs the original two-rank pipeline. `make benchmark` sweeps
-compute policies, not network parameters. Keep those regressions while adding
-the new workload under a separate CLI name.
+`make simulate` runs the original two-rank pipeline. `make benchmark` compares
+discovered Python policies on network link queues while holding compute ordering
+and hardware configuration fixed.
 
 ## Congestion-aware link scheduling
 
@@ -45,14 +45,28 @@ invokes the actual Python scheduler's `admit(tasks)` and `next()`, and returns t
 selected queue index. C++ owns the transfers and timing, but contains no FIFO/SJF/
 LJF selection algorithms for explicitly configured runs. Editing a Python policy
 changes subsequent runs without rebuilding the simulator. New discoverable
-scheduler classes also become network-policy choices automatically.
+scheduler classes also become policy choices automatically. The experiment
+comparison command runs all discovered policies on link queues, without domain
+classification. `--list-policies` lists the discovered implementations.
 
 Network tasks expose a byte-count `scheduling_cost`; compute tasks continue to
 fall back to `event.duration_us` through `Task.estimated_cost`. Thus the existing
 `ShortestJobFirst` and `LongestJobFirst` select the smallest/largest waiting
 chunk, with FIFO tie-breaking in the network adapter. No fake compute durations
-are used. The adapter currently supplies only queue-local identity, byte size,
-and order, not original endpoints, deadlines, or application traffic classes.
+are used. The adapter supplies queue-local identity, byte size/order, simulated
+`now_ns`, and per-link `enqueued_at_ns`; `NetworkTask.waiting_ns` is their
+difference. It does not supply original endpoints, deadlines, or application
+traffic classes.
+
+Use `--network-policy sjf-w-aging` for smallest-first with waiting-time promotion.
+It uses the existing `SJF_W_Aging` class, subtracting 100 bytes of priority cost
+per completed 1,000 ns of local queue waiting. Equal effective priorities retain
+FIFO order. This policy is network-only and requires the
+`network-queue-timestamps-v1` backend marker; rebuild with `docker compose build`
+if the runner reports it missing. For the tiny LLM integration check above,
+replace `--network-policy sjf` with `--network-policy sjf-w-aging`. The aging
+constants live in `schedulers/sjf_w_aging.py`; they are synthetic policy settings,
+not hardware-calibrated values.
 
 Each selection uses a fresh scheduler instance over the current queue snapshot,
 as with the existing multi-rank compute planner. This avoids stale tasks, but
@@ -75,9 +89,11 @@ Congestion-aware runs require a rebuilt image containing the
 fail early rather than silently using the old implementation. The
 congestion-unaware backend accepts only the FIFO default, which has no
 queue-policy effect there. Each summary records `network_policy` and
-`network_scheduler_implementation` separately from `scheduling_policy`. The existing compute-policy
-comparator warns and suppresses speedup claims when network policies differ;
-it is not yet a dedicated network-policy sweep/report tool.
+`network_scheduler_implementation` separately from `scheduling_policy`. Batch
+comparisons record `comparison_axis="network_policy"`, so reports allow that
+intentional difference while checking that compute ordering, event lists, and
+workload parameters remain fixed. Legacy compute-policy comparisons still flag
+network-policy changes as a confounder.
 
 The tiny workload checks integration, not a scheduling benefit: equal-size
 traffic or links without competing queued chunks can produce identical timing
@@ -568,8 +584,17 @@ asserts lower SJF completion cycles with equal compute cycles per rank.
 
 ## Benchmark all discovered schedulers
 
-The all-scheduler batch runner runs every automatically discovered policy on one
-experiment, then compares the completed runs:
+The batch runner applies every automatically discovered Python policy to the
+network link queues of one experiment, then compares completed runs. Compute
+ordering stays fixed (`none`, or FIFO for the single-processor demo). It no
+longer passes a `domain` argument to discovery. Direct invocation:
+
+```bash
+docker compose run --rm scheduler python -m experiments.compare_schedulers \
+  --experiment h100 --output-dir results/raw/h100-policy-comparison
+```
+
+Equivalent Make targets:
 
 ```bash
 make benchmark                     # Defaults to EXPERIMENT=jetson
@@ -602,10 +627,11 @@ Existing output parents are rejected; batches never overwrite earlier results.
 The batch stops at any failed or incomplete run and does not generate a partial
 comparison.
 
-Use `BENCHMARK_ARGS` to override the backend, workload, or configuration:
+Use `BENCHMARK_ARGS` to override the workload or configuration. A policy sweep
+requires the congestion-aware backend; congestion-unaware has no link queues to
+schedule and is rejected before outputs are created.
 
 ```bash
-make benchmark BENCHMARK_ARGS="--backend congestion-unaware"
 make benchmark BENCHMARK_ARGS="--workload prefill-decode --config-dir h100_sxm_pair"
 ```
 
@@ -622,11 +648,11 @@ random durations (uniform integer 10–1,000 us):
 make benchmark EXPERIMENT=jetson BENCHMARK_ARGS="-- --jobs 1000 --seed 42"
 ```
 
-Omitting `--jobs` keeps the fixed three-job regression. The generated admission
-order is not sorted, so FIFO normally differs from both SJF and LJF. The seed and
-complete duration list are recorded in every run; all policies receive the same
-jobs. Without arrival options, all jobs still arrive at time zero on one compute
-resource, with no modeled switching overhead. To add synthetic releases:
+Omitting `--jobs` keeps the fixed three-job regression. The seed and complete
+duration list are recorded in every run. The singleton Jetson workload has no
+network transfers, so changing link policy should not change its timing; it is
+a no-traffic control, not a network-policy performance experiment. Compute order
+is FIFO for every policy. To add synthetic releases:
 
 ```bash
 make benchmark EXPERIMENT=jetson BENCHMARK_ARGS="-- --jobs 1000 --seed 42 --arrival-interval-us 500"
@@ -649,7 +675,7 @@ That workload is still one sequential request, so increasing its length does not
 necessarily create different policy results.
 
 Extra workload parameters are identical across all policies. The batch-managed
-options `--policy`, `--output-dir`, `--backend`, `--config-dir`, `--workload`,
+options `--policy`, `--network-policy`, `--output-dir`, `--backend`, `--config-dir`, `--workload`,
 `--timeout`, and listing flags cannot be forwarded after `--`; set supported batch
 overrides before the separator instead. All runs use the same saved hardware config
 snapshot under `_config/`, so source config edits during a batch do not change its

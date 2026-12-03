@@ -76,6 +76,20 @@ class DiscoveryTests(unittest.TestCase):
         self.assertNotIn(PrioHeapOnFIFO, policies.values())
         self.assertIs(PrioHeapOnFIFO.__dict__.get("discoverable"), False)
 
+    def test_network_only_aging_is_excluded_from_compute_policies(self):
+        compute = discover_schedulers(domain="compute")
+        network = discover_schedulers(domain="network")
+        self.assertNotIn("sjf-w-aging", compute)
+        self.assertIn("sjf-w-aging", network)
+        self.assertTrue(network["sjf-w-aging"].requires_network_timestamps)
+        for name in ("fifo", "sjf", "ljf"):
+            self.assertIn(name, compute)
+            self.assertIn(name, network)
+
+    def test_invalid_domain_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unknown scheduler domain"):
+            discover_schedulers(domain="invalid")
+
     def test_scheduler_is_an_abstract_base_class(self):
         self.assertTrue(inspect.isabstract(Scheduler))
         with self.assertRaises(TypeError):

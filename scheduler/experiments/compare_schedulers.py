@@ -1,4 +1,4 @@
-"""Run every discovered scheduler on the same experiment and plot a comparison."""
+"""Compare discovered Python schedulers on link queues with fixed compute ordering."""
 
 from __future__ import annotations
 
@@ -20,9 +20,17 @@ EXPERIMENTS = {
     "jetson": ("single-processor-demo", "jetson_orin_nano"),
     "h100": ("policy-demo", "h100_sxm_pair"),
 }
-WORKLOADS = ("prefill-decode", "speculative", "policy-demo", "single-processor-demo")
+WORKLOADS = (
+    "prefill-decode",
+    "disaggregated-prefill-decode",
+    "speculative",
+    "policy-demo",
+    "single-processor-demo",
+    "embedded-cv",
+)
 MANAGED_OPTIONS = {
     "--policy",
+    "--network-policy",
     "--output-dir",
     "--backend",
     "--config-dir",
@@ -48,6 +56,8 @@ def run_experiment(
     """Run all policies sequentially, failing before comparison if any run fails."""
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite positive number")
+    if backend != "congestion-aware":
+        raise ValueError("policy comparison requires the congestion-aware backend")
     extra = list(runner_args or [])
     for argument in extra:
         option = argument.split("=", 1)[0]
@@ -65,6 +75,7 @@ def run_experiment(
     if not policies:
         raise ValueError("no schedulers discovered")
     names = sorted(policies, key=lambda name: (name != "fifo", name))
+    compute_policy = "fifo" if workload == "single-processor-demo" else "none"
     # Validate and snapshot metadata before creating any output directory.
     config = load_config(config_dir, backend=backend)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
@@ -75,6 +86,8 @@ def run_experiment(
     manifest = {
         "status": "running",
         "experiment": experiment,
+        "comparison_axis": "network_policy",
+        "compute_policy": compute_policy,
         "workload": workload,
         "backend": backend,
         "hardware": config.summary(),
@@ -116,6 +129,8 @@ def run_experiment(
                 "--backend",
                 backend,
                 "--policy",
+                compute_policy,
+                "--network-policy",
                 name,
                 "--output-dir",
                 str(output / name),
@@ -130,10 +145,18 @@ def run_experiment(
                     f"inspect {output / name}; no comparison chart generated"
                 )
             run = load_run(output / name)
-            if run.summary.get("scheduling_policy") != name:
+            if run.summary.get("network_policy") != name:
                 raise ValueError(
-                    f"policy {name!r}: summary does not match requested scheduler"
+                    f"policy {name!r}: summary does not match requested network scheduler"
                 )
+            if run.summary.get("scheduling_policy") != compute_policy:
+                raise ValueError(
+                    f"policy {name!r}: compute scheduling changed during network comparison"
+                )
+            run.summary["comparison_axis"] = "network_policy"
+            (run.directory / "summary.json").write_text(
+                json.dumps(run.summary, indent=2) + "\n"
+            )
             runs.append(run)
             manifest["completed_policies"].append(name)
             save_manifest()

@@ -19,7 +19,8 @@ class Run:
 
     @property
     def label(self) -> str:
-        policy = self.summary.get("scheduling_policy", "unknown")
+        axis = self.summary.get("comparison_axis", "scheduling_policy")
+        policy = self.summary.get(axis, "unknown")
         return f"{self.directory.name} ({policy})"
 
     @property
@@ -63,15 +64,30 @@ def comparison_warnings(runs: list[Run]) -> list[str]:
             )
         elif any(value != values[0] for value in values[1:]):
             warnings.append(f"Runs differ in {field}.")
-    # Legacy summaries predate selectable link scheduling and used FIFO.
-    network_policies = [run.summary.get("network_policy", "fifo") for run in runs]
-    if any(policy != network_policies[0] for policy in network_policies[1:]):
-        warnings.append("Runs differ in effective network_policy.")
+    axes = [run.summary.get("comparison_axis", "scheduling_policy") for run in runs]
+    network_comparison = all(axis == "network_policy" for axis in axes)
+    if any(axis != axes[0] for axis in axes[1:]):
+        warnings.append("Runs differ in comparison_axis.")
+    # Only the explicitly declared comparison axis may vary.
+    if network_comparison:
+        compute_policies = [run.summary.get("scheduling_policy") for run in runs]
+        if any(policy != compute_policies[0] for policy in compute_policies[1:]):
+            warnings.append("Runs differ in compute scheduling_policy.")
+        if any(
+            run.events.get("events") != baseline.events.get("events")
+            for run in runs[1:]
+        ):
+            warnings.append("Runs differ in event lists.")
+    else:
+        # Legacy summaries predate selectable link scheduling and used FIFO.
+        network_policies = [run.summary.get("network_policy", "fifo") for run in runs]
+        if any(policy != network_policies[0] for policy in network_policies[1:]):
+            warnings.append("Runs differ in effective network_policy.")
     parameters = [
         {
             key: value
             for key, value in run.summary.get("parameters", {}).items()
-            if key not in SCHEDULING_FIELDS
+            if network_comparison or key not in SCHEDULING_FIELDS
         }
         for run in runs
     ]

@@ -111,7 +111,11 @@ def _label(directory: Path) -> str:
         summary = json.loads((directory / "summary.json").read_text())
     except (OSError, ValueError):
         return directory.name
-    policy = summary.get("scheduling_policy") if isinstance(summary, dict) else None
+    policy = (
+        summary.get(summary.get("comparison_axis", "scheduling_policy"))
+        if isinstance(summary, dict)
+        else None
+    )
     return f"{directory.name} ({policy})" if policy else directory.name
 
 

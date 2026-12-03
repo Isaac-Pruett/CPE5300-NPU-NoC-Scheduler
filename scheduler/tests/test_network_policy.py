@@ -174,6 +174,27 @@ class NetworkPolicyTests(unittest.TestCase):
             self.child.call_args.kwargs["env"]["ASTRA_NETWORK_POLICY"], "fifo"
         )
 
+    def test_aging_is_accepted_as_network_policy_with_timestamp_backend(self):
+        summary = self.invoke(
+            ["--network-policy", "sjf-w-aging", "--policy", "none"],
+            revision="analytical-python-scheduler-v1+network-queue-timestamps-v1",
+        )
+        self.assertEqual(summary["network_policy"], "sjf-w-aging")
+        self.assertEqual(summary["scheduling_policy"], "none")
+        self.assertEqual(
+            self.child.call_args.kwargs["env"]["ASTRA_NETWORK_POLICY"], "sjf-w-aging"
+        )
+
+    def test_aging_rejects_backend_without_timestamp_capability(self):
+        self.assert_rejected(
+            ["--network-policy", "sjf-w-aging"],
+            "analytical-python-scheduler-v1",
+            "requires network-queue-timestamps-v1",
+        )
+
+    def test_aging_cannot_be_selected_as_compute_policy(self):
+        self.assert_rejected(["--policy", "sjf-w-aging"], None, "invalid choice")
+
     def test_invalid_policy_is_rejected_by_cli(self):
         self.assert_rejected(["--network-policy", "random"], None, "invalid choice")
 

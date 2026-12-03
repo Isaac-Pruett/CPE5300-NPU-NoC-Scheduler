@@ -73,7 +73,7 @@ class PythonNetworkSchedulerTests(unittest.TestCase):
             return_value={"custom": CustomPolicy},
         ) as discover:
             policy = create_policy("custom")
-            discover.assert_called_once_with()
+            discover.assert_called_once_with(domain="network")
             self.assertEqual(policy.choose((23, 45)), 1)
         tasks = snapshots[0]
         for index, (task, size) in enumerate(zip(tasks, (23, 45), strict=True)):
@@ -181,7 +181,17 @@ class PythonNetworkSchedulerTests(unittest.TestCase):
             timeout=10,
         )
         policies = discover_schedulers()
-        self.assertEqual(set(policies), {"fifo", "sjf", "ljf"})
+        self.assertEqual(set(policies), {"fifo", "sjf", "ljf", "sjf-w-aging"})
+
+    def test_aging_uses_timestamps_to_promote_an_older_large_transfer(self):
+        aging = create_policy("sjf-w-aging")
+        self.assertEqual(aging.choose([500, 10], [0, 0], 0), 1)
+        self.assertEqual(create_policy("sjf").choose([500, 10], [0, 5000], 5000), 1)
+        self.assertEqual(aging.choose([500, 10], [0, 5000], 5000), 0)
+        # Both have effective cost 100; the older queue entry wins the tie.
+        self.assertEqual(aging.choose([500, 100], [0, 4000], 4000), 0)
+        with self.assertRaisesRegex(ValueError, "requires network queue timestamps"):
+            aging.choose([500, 10])
 
     def test_estimated_cost_fallback_override_and_zero(self):
         event = Event(0, EventType.COMPUTE, 0, "compute", duration_us=50)

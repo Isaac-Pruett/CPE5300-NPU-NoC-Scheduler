@@ -4,6 +4,9 @@ from schedulers.network import NetworkTask
 from schedulers.prio_heap_on_fifo import PrioHeapOnFIFO
 from schedulers.task import Task, TaskList
 
+AGING_INTERVAL_NS = 1_000
+AGING_BYTES_PER_INTERVAL = 100
+
 
 class SJF_W_Aging(PrioHeapOnFIFO):
     @override
@@ -12,12 +15,18 @@ class SJF_W_Aging(PrioHeapOnFIFO):
             tasks = [tasks]
 
         for t in tasks:
-            assert isinstance(
-                t, NetworkTask
-            )  # force this to be a NetworkTask. This scheduler only operates on Network Tasks
+            # force this to be a NetworkTask. This scheduler only operates on Network Tasks.
+            if not isinstance(t, NetworkTask):
+                raise TypeError("This scheduler supports network tasks only")
+
             if t.waiting_ns is None:
                 raise ValueError("This policy requires network queue timestamps")
 
-            t.priority = t.estimated_cost
+            t.priority = (
+                None
+                if t.estimated_cost is None
+                else t.estimated_cost
+                - (t.waiting_ns // AGING_INTERVAL_NS) * AGING_BYTES_PER_INTERVAL
+            )
 
         super().admit(tasks)

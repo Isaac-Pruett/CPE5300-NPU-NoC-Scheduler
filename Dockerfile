@@ -29,7 +29,7 @@ RUN git -C /opt/astra-sim/extern/network_backend/analytical apply --check /tmp/a
 COPY patches/analytical-python-scheduler.patch /tmp/analytical-python-scheduler.patch
 RUN git -C /opt/astra-sim/extern/network_backend/analytical apply --check /tmp/analytical-python-scheduler.patch \
     && git -C /opt/astra-sim/extern/network_backend/analytical apply /tmp/analytical-python-scheduler.patch \
-    && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+analytical-python-scheduler-v1\\n')"
+    && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+analytical-python-scheduler-v1+network-queue-timestamps-v1\\n')"
 
 # Opt-in event telemetry records the simulator's own dependency-ready/start/end ticks.
 COPY patches/astra-event-timing.patch /tmp/astra-event-timing.patch
