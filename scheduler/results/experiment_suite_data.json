@@ -1,5 +1,5 @@
 {
-  "network_sweep": [
+  "network_bandwidth": [
     {
       "bandwidth_gbps": 10,
       "kv_handoff_end": 2829170500,
@@ -41,56 +41,87 @@
       "total": 2139364611
     }
   ],
-  "compute_sweep": [
+  "network_latency": [
+    {
+      "latency_ns": 100,
+      "total": 2435222600
+    },
+    {
+      "latency_ns": 500,
+      "total": 2441385000
+    },
+    {
+      "latency_ns": 2000,
+      "total": 2464494000
+    },
+    {
+      "latency_ns": 10000,
+      "total": 2587742000
+    },
+    {
+      "latency_ns": 50000,
+      "total": 3203982000
+    }
+  ],
+  "network_topology": [
+    {
+      "topology": "FullyConnected",
+      "total": 2441385000
+    },
+    {
+      "topology": "Switch",
+      "total": 2759730000
+    },
+    {
+      "topology": "Ring",
+      "total": 3084303000
+    }
+  ],
+  "compute_roofline": [
     {
       "hbm_tbps": 0.5,
       "prefill_us": 16218,
-      "decode_us": 4609,
-      "decode_bound": "memory"
+      "decode_us": 4609
     },
     {
       "hbm_tbps": 1.0,
       "prefill_us": 16218,
-      "decode_us": 2304,
-      "decode_bound": "memory"
+      "decode_us": 2304
     },
     {
       "hbm_tbps": 3.35,
       "prefill_us": 16218,
-      "decode_us": 688,
-      "decode_bound": "memory"
+      "decode_us": 688
     },
     {
       "hbm_tbps": 8.0,
       "prefill_us": 16218,
-      "decode_us": 288,
-      "decode_bound": "memory"
+      "decode_us": 288
     },
     {
       "hbm_tbps": 20.0,
       "prefill_us": 16218,
-      "decode_us": 115,
-      "decode_bound": "memory"
+      "decode_us": 115
     }
   ],
   "vendors": [
     {
-      "label": "Rubin (NVLink6)",
+      "label": "Rubin",
       "bandwidth_gbps": 1800,
       "total": 2139364611
     },
     {
-      "label": "MI455X (UALink)",
+      "label": "MI455X",
       "bandwidth_gbps": 1800,
       "total": 2139364611
     },
     {
-      "label": "Ironwood (ICI)",
+      "label": "Ironwood",
       "bandwidth_gbps": 600,
       "total": 2156623193
     },
     {
-      "label": "Jalapeno (synthetic)",
+      "label": "Jalapeno*",
       "bandwidth_gbps": 300,
       "total": 2182504346
     }

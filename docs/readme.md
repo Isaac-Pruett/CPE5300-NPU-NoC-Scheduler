@@ -25,6 +25,7 @@ full analysis is in [INFERENCE_STUDY.md](INFERENCE_STUDY.md).
 
 | [Workload specification](WORKLOAD_SPEC.md) | Llama-3.3-70B-based workload dimensions and byte accounting |
 | [Architecture](ARCHITECTURE.md) | Workloads, data flow, scheduling, telemetry, model boundaries |
+| [Future work](NEXT_STEPS.md) | Extensions a follow-on could add; not required for this study |
 | [Command reference](../scheduler/README.md) | Docker commands, backends, configs, outputs |
 | [Inference testing notes](INFERENCE_STUDY.md) | Student-authored predictions, observations, interpretation |
 

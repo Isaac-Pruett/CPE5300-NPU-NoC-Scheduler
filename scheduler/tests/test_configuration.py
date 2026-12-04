@@ -74,6 +74,8 @@ class ConfigurationTests(unittest.TestCase):
                         or name.startswith("switch")
                         or name.startswith("sw_bw_")
                         or name.startswith("net_bw_")
+                        or name.startswith("net_lat_")
+                        or name.startswith("topo_")
                         or name.endswith("_scaleup")
                         or name == "jalapeno_synth"
                     ):

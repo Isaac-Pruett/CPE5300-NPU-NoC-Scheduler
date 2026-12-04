@@ -9,17 +9,16 @@ Do we include embedded workload at all? maybe at the end of results?
 
 # Architecture and model boundaries
 
-## Planned target versus implemented baseline
+## Target and implementation
 
-The agreed target is eight ranks: one TP4 prefill worker (0–3) and one TP4 decode
-worker (4–7), connected by explicit KV-cache handoffs. Workload and compute stay
-fixed while network parameters vary. The synthetic generator and runner are now
-implemented, with a tiny end-to-end run validated on `generic_8rank`. Full study
-validation, phase metric extraction, and frozen-input network sweeps remain; see
-[the results](RESULTS.md) and [next steps](NEXT_STEPS.md).
+Eight ranks: one TP4 prefill worker (0–3) and one TP4 decode worker (4–7),
+connected by explicit KV-cache handoffs. Workload and compute stay fixed while one
+network (or memory) variable is swept. The generator, runner, roofline compute
+model, and the full four-axis sweep are implemented and produce the results in
+[RESULTS.md](RESULTS.md); remaining extensions are in [next steps](NEXT_STEPS.md).
 
-The planned laptop-scale workload and its development case are specified in
-[WORKLOAD_SPEC.md](WORKLOAD_SPEC.md). No 70B model is loaded during simulation.
+The laptop-scale workload is specified in [WORKLOAD_SPEC.md](WORKLOAD_SPEC.md). No
+70B model is loaded during simulation.
 
 The sections below describe the current code. Its event IR has COMPUTE, SEND and
 RECV operations; it does not encode native group collectives. The disaggregated
@@ -30,8 +29,8 @@ per-rank compute order (`--policy none`).
 
 | CLI workload                   | Resources and behavior                                       | Role in this project                                         |
 | ------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| `prefill-decode`               | Two stages; one prefill pass and sequential decode passes    | Existing two-rank regression; not the planned 4P/4D workload |
-| `disaggregated-prefill-decode` | Eight ranks, TP4 workers, explicit rings and bulk KV handoff | Tiny case validated; full network study remains              |
+| `prefill-decode`               | Two stages; one prefill pass and sequential decode passes    | Two-rank regression; not the 4P/4D study workload           |
+| `disaggregated-prefill-decode` | Eight ranks, TP4 workers, explicit rings and bulk KV handoff | The study workload; drives all four sweeps                  |
 | `speculative`                  | Draft on rank 0; verify once on rank 1                       | Separate draft/verify regression                             |
 | `policy-demo`                  | Independent long/short tasks with communication dependencies | Controlled compute-ordering comparison                       |
 | `single-processor-demo`        | Independent jobs on one non-preemptive compute resource      | Compute scheduler and arrival validation; no network traffic |
@@ -98,8 +97,8 @@ messages using runtime congestion feedback.
 The system JSON's `scheduling-policy` controls ASTRA collective scheduling; it is
 separate from the Python compute policy. `phase` and `comm_priority` attributes do
 not implement a phase-aware link or router queue. Existing runs default to FIFO.
-For the planned 4P/4D generator, define and validate the compute ordering once,
-then keep that ordering identical across network runs.
+The 4P/4D generator fixes the compute ordering once (`--policy none`) and keeps it
+identical across every sweep run.
 
 ## Configuration and hardware abstraction
 
@@ -148,9 +147,9 @@ cannot be reconstructed from aggregate rank totals: rerun older experiments.
 Single-processor summaries separately store analytical order-based metrics and
 callback-based flow/waiting metrics. General inference TTFT, token indices,
 request identities, and automatic per-token summaries are not implemented.
-For the current one-request study, derive explicitly defined phase intervals
-from event names and CSV timestamps. The planned TP4 workers need group-level
-phase boundaries and a new metric extractor described in [next steps](NEXT_STEPS.md).
+The sensitivity study derives phase intervals (prefill end, KV handoff end, total)
+from event names and CSV timestamps; richer per-token metrics are listed in
+[next steps](NEXT_STEPS.md).
 
 ## Limits and source map
 
