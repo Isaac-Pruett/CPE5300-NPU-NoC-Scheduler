@@ -3,7 +3,7 @@
 import unittest
 
 from astra.run import apply_schedule
-from schedulers.fifo import FIFO
+from schedulers.fifo import Fifo
 from schedulers.sjf import ShortestJobFirst
 from speculative.event_model import Event, EventTrace, EventType
 from speculative.speculative_decode import build_speculative_iteration
@@ -25,7 +25,7 @@ class SchedulingTests(unittest.TestCase):
     def test_policies_enforce_different_orders_without_mutating_input(self):
         trace = EventTrace(1, [compute(0, 100), compute(1, 10)])
         before = trace.to_dict()
-        fifo = apply_schedule(trace, FIFO)
+        fifo = apply_schedule(trace, Fifo)
         sjf = apply_schedule(trace, ShortestJobFirst)
         self.assertEqual(fifo.parameters["compute_schedule"], {"0": [0, 1]})
         self.assertEqual(fifo.events[1].dependencies, [0])
@@ -41,7 +41,7 @@ class SchedulingTests(unittest.TestCase):
 
     def test_ranks_are_not_serialized_together(self):
         trace = EventTrace(2, [compute(0, 100), compute(1, 10, rank=1)])
-        scheduled = apply_schedule(trace, FIFO)
+        scheduled = apply_schedule(trace, Fifo)
         self.assertTrue(all(not event.dependencies for event in scheduled.events))
         self.assertEqual(scheduled.parameters["compute_schedule"], {"0": [0], "1": [1]})
 
@@ -117,11 +117,11 @@ class SchedulingTests(unittest.TestCase):
         )
         trace.validate()
         with self.assertRaisesRegex(ValueError, "deadlock"):
-            apply_schedule(trace, FIFO)
+            apply_schedule(trace, Fifo)
 
     def test_existing_workloads_preserve_communication(self):
         for build in (build_prefill_decode, build_speculative_iteration):
-            for policy in (FIFO, ShortestJobFirst):
+            for policy in (Fifo, ShortestJobFirst):
                 with self.subTest(workload=build.__name__, policy=policy.__name__):
                     trace = build()
                     scheduled = apply_schedule(trace, policy)

@@ -136,6 +136,44 @@ class ConfigurationTests(unittest.TestCase):
         self.assertTrue(profile["sources"])
         self.assertIn("Super", config.description)
 
+    def test_removed_demo_and_options_are_rejected_before_creating_output(self):
+        cases = (
+            (["--workload", "single-processor-demo"], "invalid choice"),
+            (["--workload", "embedded-cv"], "invalid choice"),
+            *(
+                ([flag, "1"], f"unrecognized arguments: {flag}")
+                for flag in (
+                    "--cv-frames",
+                    "--cv-frame-interval-us",
+                    "--cv-preprocess-us",
+                    "--cv-inference-us",
+                    "--cv-postprocess-us",
+                )
+            ),
+            (["--workload", "mixed-incast"], "invalid choice"),
+            (["--workload", "incast-demo"], "invalid choice"),
+            (
+                ["--network-policy", "fifo"],
+                "unrecognized arguments: --network-policy",
+            ),
+            (["--jobs", "3"], "unrecognized arguments: --jobs"),
+            (
+                ["--arrival-interval-us", "10"],
+                "unrecognized arguments: --arrival-interval-us",
+            ),
+            (
+                ["--arrival-times-us", "0", "10", "20"],
+                "unrecognized arguments: --arrival-times-us",
+            ),
+        )
+        for options, message in cases:
+            with self.subTest(options=options):
+                output = self.root / "rejected-output"
+                result = run_cli(*options, "--output-dir", output)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(output.exists())
+
     def test_listing_needs_no_simulator(self):
         from astra.run import main
 
@@ -310,7 +348,7 @@ class HardwareSimulationTests(unittest.TestCase):
         all(shutil.which(binary) for binary in BINARIES.values()),
         "requires both container ASTRA binaries",
     )
-    def test_every_preset_on_both_backends_and_bandwidth_changes_timing(self):
+    def test_multi_rank_presets_on_both_backends_and_bandwidth_changes_timing(self):
         with tempfile.TemporaryDirectory() as directory:
             for backend in BINARIES:
                 summaries = {}
@@ -318,6 +356,9 @@ class HardwareSimulationTests(unittest.TestCase):
                     with self.subTest(backend=backend, preset=preset.name):
                         output = Path(directory) / backend / preset.name
                         config = load_config(preset, backend=backend)
+                        # No bundled CLI workload targets the singleton preset.
+                        if config.num_ranks == 1:
+                            continue
                         arguments = ["--config-dir", preset.name]
                         if config.num_ranks == 8:
                             arguments += [
@@ -327,8 +368,7 @@ class HardwareSimulationTests(unittest.TestCase):
                                 "--policy",
                                 "none",
                             ]
-                        elif config.num_ranks == 1:
-                            arguments += ["--workload", "single-processor-demo"]
+
                         result = run_cli(
                             *arguments,
                             "--backend",

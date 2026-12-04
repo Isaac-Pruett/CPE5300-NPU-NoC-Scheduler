@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from astra.run import BINARIES, apply_schedule
-from schedulers.fifo import FIFO
+from schedulers.fifo import Fifo
 from schedulers.sjf import ShortestJobFirst
 from workloads.policy_demo import build_policy_demo
 
@@ -17,7 +17,7 @@ from workloads.policy_demo import build_policy_demo
 class PolicyDemoTests(unittest.TestCase):
     def test_short_producer_is_released_before_long_local_work_only_under_sjf(self):
         trace = build_policy_demo()
-        fifo = apply_schedule(trace, FIFO)
+        fifo = apply_schedule(trace, Fifo)
         sjf = apply_schedule(trace, ShortestJobFirst)
         self.assertEqual(
             fifo.parameters["compute_schedule"], {"0": [0, 1, 7], "1": [4]}

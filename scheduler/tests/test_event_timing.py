@@ -11,7 +11,6 @@ from pathlib import Path
 
 from astra.event_timing import (
     parse_event_timings,
-    simulated_single_processor_metrics,
     write_event_timings,
 )
 from speculative.event_model import Event, EventTrace, EventType
@@ -49,38 +48,26 @@ class EventTimingTests(unittest.TestCase):
         self.assertEqual(rows[0]["execution_us"], 0.04)
         self.assertEqual(rows[0]["queue_wait_us"], 0.01)
         self.assertEqual(rows[1]["end_us"], 0.1)
-        self.trace.parameters["workload"] = "single_processor_demo"
-        metrics = simulated_single_processor_metrics(rows, self.trace)
-        self.assertAlmostEqual(metrics["mean_completion_us"], 0.075)
-        self.assertAlmostEqual(metrics["mean_waiting_us"], 0.03)
-        self.assertEqual(metrics["source"], "astra_sim_callbacks")
-        self.assertEqual(metrics["mean_flow_us"], metrics["mean_completion_us"])
-        self.assertEqual(metrics["mean_response_us"], metrics["mean_waiting_us"])
         self.assertTrue(all(row["arrival_cycle"] == 0 for row in rows))
 
     def test_late_releases_use_trace_ids_and_callback_durations(self):
-        self.trace.parameters["workload"] = "single_processor_demo"
         self.trace.events[0].arrival_us = 10
         self.trace.events[1].arrival_us = 12
         # Deliberately dispatch event 1 first, not in trace order.
         output = interval(1, 12000, 15000, 19000) + interval(0, 10000, 19000, 25000)
         rows = parse_event_timings(output, self.trace, {"0": {"cycles": 25000}})
-        metrics = simulated_single_processor_metrics(rows, self.trace)
-        self.assertEqual(metrics["mean_completion_us"], 22)
-        self.assertEqual(metrics["makespan_us"], 25)
-        self.assertEqual(metrics["mean_flow_us"], 11)
-        self.assertEqual(metrics["mean_response_us"], 6)
-        self.assertEqual(metrics["mean_waiting_us"], 6)
-        self.assertIn("workload releases", metrics["arrival_assumption"])
-        tasks = {task["event_id"]: task for task in metrics["tasks"]}
-        self.assertEqual(tasks[0]["arrival_us"], 10)
-        self.assertEqual(tasks[0]["flow_us"], 15)
-        self.assertEqual(tasks[0]["response_us"], 9)
-        self.assertEqual(tasks[0]["duration_us"], 6)
-        self.assertEqual(tasks[1]["arrival_us"], 12)
-        self.assertEqual(tasks[1]["flow_us"], 7)
-        self.assertEqual(tasks[1]["waiting_us"], 3)
-        self.assertEqual(rows[0]["arrival_cycle"], 12000)
+        self.assertEqual([row["event_id"] for row in rows], [1, 0])
+        by_id = {row["event_id"]: row for row in rows}
+        self.assertEqual(by_id[0]["arrival_us"], 10)
+        self.assertEqual(by_id[0]["arrival_cycle"], 10000)
+        self.assertEqual(by_id[0]["start_us"], 19)
+        self.assertEqual(by_id[0]["end_us"], 25)
+        self.assertEqual(by_id[0]["execution_us"], 6)
+        self.assertEqual(by_id[0]["queue_wait_us"], 9)
+        self.assertEqual(by_id[1]["arrival_us"], 12)
+        self.assertEqual(by_id[1]["arrival_cycle"], 12000)
+        self.assertEqual(by_id[1]["execution_us"], 4)
+        self.assertEqual(by_id[1]["queue_wait_us"], 3)
 
     def test_early_ready_or_dispatch_is_rejected(self):
         self.trace.events[0].arrival_us = 1
@@ -238,8 +225,6 @@ class EventTimingTests(unittest.TestCase):
         by_id = {row["event_id"]: row for row in rows}
         self.assertEqual(by_id[0]["execution_us"], 0)
         self.assertEqual(by_id[1]["end_cycle"], 90)
-        with self.assertRaisesRegex(ValueError, "single-processor"):
-            simulated_single_processor_metrics(rows, trace)
 
 
 if __name__ == "__main__":

@@ -46,20 +46,19 @@ in the scheduler README, which is also the package's configured readme.
 
 ## Implemented versus planned
 
-| Capability                                         | Current state                                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Docker build and trace conversion                  | Implemented; both analytical backends are built                                      |
-| Eight-chip TP4 prefill / TP4 decode and KV handoff | Generator and CLI implemented; tiny end-to-end case validated on generic fabric      |
-| Two-stage prefill/decode workload                  | One request; explicit phase labels and autoregressive dependencies                   |
-| Configuration selection                            | Validated presets or custom directories; exact input snapshots and hashes            |
-| Compute scheduling                                 | Discovered FIFO/SJF/LJF, plus `none` where supported; non-preemptive                 |
-| Arrival times                                      | Enforced for the single-processor demo; network-DAG planner rejects nonzero arrivals |
-| Event observations                                 | Ready/start/end callback timestamps, CSV, transition export, Gantt charts            |
-| Single-processor metrics                           | Callback-based flow/waiting metrics, with analytical references kept separate        |
-| Phase-level inference results                      | Can be derived from current CSV; no automatic request/token metric report            |
-| Concurrent inference requests                      | Not implemented in the prefill/decode generator                                      |
-| Phase-aware network policy                         | Not implemented; trace phase/priority labels do not arbitrate links                  |
-| Hardware calibration and detailed NoC              | Not implemented                                                                      |
+| Capability                                         | Current state                                                                                      |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Docker build and trace conversion                  | Implemented; both analytical backends are built                                                    |
+| Eight-chip TP4 prefill / TP4 decode and KV handoff | Generator and CLI implemented; tiny end-to-end case validated on generic fabric                    |
+| Two-stage prefill/decode workload                  | One request; explicit phase labels and autoregressive dependencies                                 |
+| Configuration selection                            | Validated presets or custom directories; exact input snapshots and hashes                          |
+| Compute scheduling                                 | Automatically discovered Python `--policy` schedulers, plus `none` where supported; non-preemptive |
+| Arrival times                                      | Network-DAG planner rejects nonzero arrivals                                                       |
+| Event observations                                 | Ready/start/end callback timestamps, CSV, transition export, Gantt charts                          |
+| Phase-level inference results                      | Can be derived from current CSV; no automatic request/token metric report                          |
+| Concurrent inference requests                      | Not implemented in the prefill/decode generator                                                    |
+| Phase-aware network scheduling                     | Future research only; trace phase/priority labels do not arbitrate links                           |
+| Hardware calibration and detailed NoC              | Not implemented                                                                                    |
 
 The student reported 115 tests passing on November 29, 2026. No new test run or
 new experimental result is claimed by this documentation edit. Older timing

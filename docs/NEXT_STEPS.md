@@ -97,7 +97,7 @@ The current symbolic compute adapter only knows existing event types and matched
 point-to-point pairs. Audit it if adding collective nodes. A minimal first version
 can fully specify compute ordering in the generator and use `--policy none`, after
 verifying dependencies enforce the intended one-resource-per-rank contract. Freeze
-that choice across runs; network policy experiments must not also vary compute order.
+that choice across runs; network-parameter sweeps must not also vary compute order.
 
 **Done when:** a tiny TP4 collective completes on each group with expected traffic,
 and later compute never starts before its required collective finishes.
@@ -176,10 +176,11 @@ variables. Write conclusions and AI disclosure yourself before committing result
 ## Optional later work
 
 Overlapping batches, realistic arrivals, hardware-calibrated timing, memory-capacity
-enforcement, and phase-aware routing are separate extensions. Network-DAG planning
-currently rejects nonzero arrivals. Do not assume single-processor arrival support
-solves that problem. Priority tags do not implement smart routing. Choose and test
-an actual queue/path-selection policy before claiming a routing improvement.
+enforcement, and phase-aware routing remain future research, not implemented
+network scheduling features. Network-DAG planning currently rejects nonzero arrivals.
+Priority tags do not implement smart routing.
+Choose and test an actual queue/path-selection policy before claiming a routing
+improvement.
 
 ## Your first implementation session: the tiny handoff skeleton
 

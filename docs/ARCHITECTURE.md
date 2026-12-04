@@ -25,7 +25,6 @@ per-rank compute order (`--policy none`).
 | `disaggregated-prefill-decode` | Eight ranks, TP4 workers, explicit rings and bulk KV handoff | Tiny case validated; full network study remains              |
 | `speculative`                  | Draft on rank 0; verify once on rank 1                       | Separate draft/verify regression                             |
 | `policy-demo`                  | Independent long/short tasks with communication dependencies | Controlled compute-ordering comparison                       |
-| `single-processor-demo`        | Independent jobs on one non-preemptive compute resource      | Compute scheduler and arrival validation; no network traffic |
 
 The [prefill/decode generator](../scheduler/workloads/prefill_decode.py) uses
 1,000 us of prefill compute per rank, 100 us per decode step per rank, 1 MiB of
@@ -72,9 +71,9 @@ ASTRA, and requires completion and complete event observations before success.
 
 ## Scheduling is not network arbitration
 
-The Python `--policy` option selects compute events. FIFO, SJF, and LJF are
-currently discovered from [schedulers](../scheduler/schedulers/). Whole compute
-events are non-preemptive; SJF/LJF use the supplied durations.
+The Python `--policy` option selects compute events using automatically discovered
+[schedulers](../scheduler/schedulers/); use `--list-policies` for the current list.
+Whole compute events are non-preemptive; SJF/LJF use the supplied durations.
 
 For one-rank compute-only traces, [planning.py](../scheduler/astra/planning.py)
 uses one persistent policy, admits arrived/dependency-ready tasks at completion
@@ -88,7 +87,8 @@ messages using runtime congestion feedback.
 
 The system JSON's `scheduling-policy` controls ASTRA collective scheduling; it is
 separate from the Python compute policy. `phase` and `comm_priority` attributes do
-not implement a phase-aware link or router queue. Existing runs default to FIFO.
+not implement a phase-aware link or router queue; such scheduling remains future
+research. The Python compute policy defaults to FIFO.
 For the planned 4P/4D generator, define and validate the compute ordering once,
 then keep that ordering identical across network runs.
 
@@ -134,8 +134,7 @@ Gantt charts visualize these intervals, including overlapping RECV sublanes.
 The plotting event cap limits the display, not saved telemetry. Missing timing
 cannot be reconstructed from aggregate rank totals: rerun older experiments.
 
-Single-processor summaries separately store analytical order-based metrics and
-callback-based flow/waiting metrics. General inference TTFT, token indices,
+General inference TTFT, token indices,
 request identities, and automatic per-token summaries are not implemented.
 For the current one-request study, derive explicitly defined phase intervals
 from event names and CSV timestamps. The planned TP4 workers need group-level

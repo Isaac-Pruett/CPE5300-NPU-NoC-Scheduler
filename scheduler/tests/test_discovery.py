@@ -12,8 +12,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from schedulers.app_layer_criticality import AppLayerCriticality
 from schedulers.discovery import discover_schedulers
-from schedulers.fifo import FIFO
+from schedulers.fifo import Fifo
 from schedulers.ljf import LongestJobFirst
 from schedulers.prio_heap_on_fifo import PrioHeapOnFIFO
 from schedulers.scheduler import Scheduler
@@ -68,7 +69,8 @@ class DiscoveryTests(unittest.TestCase):
     def test_builtin_policies_are_discovered_and_helper_is_excluded(self):
         policies = discover_schedulers()
         for name, policy in {
-            "fifo": FIFO,
+            "app-layer-criticality": AppLayerCriticality,
+            "fifo": Fifo,
             "sjf": ShortestJobFirst,
             "ljf": LongestJobFirst,
         }.items():
@@ -76,19 +78,8 @@ class DiscoveryTests(unittest.TestCase):
         self.assertNotIn(PrioHeapOnFIFO, policies.values())
         self.assertIs(PrioHeapOnFIFO.__dict__.get("discoverable"), False)
 
-    def test_network_only_aging_is_excluded_from_compute_policies(self):
-        compute = discover_schedulers(domain="compute")
-        network = discover_schedulers(domain="network")
-        self.assertNotIn("sjf-w-aging", compute)
-        self.assertIn("sjf-w-aging", network)
-        self.assertTrue(network["sjf-w-aging"].requires_network_timestamps)
-        for name in ("fifo", "sjf", "ljf"):
-            self.assertIn(name, compute)
-            self.assertIn(name, network)
-
-    def test_invalid_domain_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "unknown scheduler domain"):
-            discover_schedulers(domain="invalid")
+    def test_network_only_aging_is_not_discovered(self):
+        self.assertNotIn("sjf-w-aging", discover_schedulers())
 
     def test_scheduler_is_an_abstract_base_class(self):
         self.assertTrue(inspect.isabstract(Scheduler))
@@ -115,7 +106,7 @@ class DiscoveryTests(unittest.TestCase):
             "aliases.py",
             """
             from schedulers.scheduler import Scheduler
-            from schedulers.fifo import FIFO as ImportedFIFO
+            from schedulers.fifo import Fifo as ImportedFIFO
             from .original import Original
             AnotherAlias = Original
             """,

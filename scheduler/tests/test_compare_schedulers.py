@@ -25,7 +25,6 @@ class BatchTests(unittest.TestCase):
     def simulate(self, command, **kwargs):
         self.commands.append(command)
         policy = command[command.index("--policy") + 1]
-        network_policy = command[command.index("--network-policy") + 1]
         workload = command[command.index("--workload") + 1]
         output = Path(command[command.index("--output-dir") + 1])
         snapshot = Path(command[command.index("--config-dir") + 1])
@@ -39,7 +38,6 @@ class BatchTests(unittest.TestCase):
             "timing_source": "synthetic",
             "astra_sim_revision": "test-revision",
             "scheduling_policy": policy,
-            "network_policy": network_policy,
             "parameters": {"compute_schedule": {"0": [0]}, "scheduling_policy": policy},
             "ranks": {"0": {"cycles": 100}},
         }
@@ -57,7 +55,6 @@ class BatchTests(unittest.TestCase):
     def test_all_discovered_policies_share_inputs_and_fifo_is_baseline(self):
         discovered = {
             "sjf": object,
-            "sjf-w-aging": object,
             "new-policy": object,
             "fifo": object,
             "ljf": object,
@@ -80,43 +77,41 @@ class BatchTests(unittest.TestCase):
             )
         self.assertEqual(result, self.output)
         manifest = json.loads((result / "batch.json").read_text())
-        expected = ["fifo", "ljf", "new-policy", "sjf", "sjf-w-aging"]
+        expected = ["fifo", "ljf", "new-policy", "sjf"]
         discover.assert_called_once_with()
-        self.assertEqual(manifest["comparison_axis"], "network_policy")
+        self.assertNotIn("comparison_axis", manifest)
+        self.assertEqual(manifest["experiment"], "h100")
+        self.assertEqual(manifest["workload"], "policy-demo")
         self.assertEqual(manifest["policies"], expected)
         self.assertEqual(manifest["completed_policies"], expected)
         self.assertEqual(manifest["status"], "completed")
         snapshots = set()
         self.assertEqual(len(self.commands), len(expected))
         for name, command in zip(expected, self.commands):
-            self.assertEqual(command[command.index("--network-policy") + 1], name)
-            self.assertEqual(command[command.index("--policy") + 1], "fifo")
-            self.assertEqual(
-                command[command.index("--workload") + 1], "single-processor-demo"
-            )
+            self.assertEqual(command[command.index("--policy") + 1], name)
+            self.assertEqual(command[command.index("--workload") + 1], "policy-demo")
             snapshots.add(command[command.index("--config-dir") + 1])
             self.assertEqual(command[-2:], ["--decode-tokens", "8"])
         self.assertEqual(len(snapshots), 1)
-        self.assertEqual(Path(snapshots.pop()).name, "jetson_orin_nano")
+        self.assertEqual(Path(snapshots.pop()).name, "h100_sxm_pair")
         chart.assert_called_once()
         self.assertEqual(
-            [run.summary["network_policy"] for run in chart.call_args.args[0]],
+            [run.summary["scheduling_policy"] for run in chart.call_args.args[0]],
             expected,
         )
         for run in chart.call_args.args[0]:
-            self.assertEqual(run.summary["scheduling_policy"], "fifo")
-            self.assertEqual(run.summary["comparison_axis"], "network_policy")
             saved = json.loads((run.directory / "summary.json").read_text())
-            self.assertEqual(saved["comparison_axis"], "network_policy")
+            self.assertNotIn("comparison_axis", saved)
         self.assertEqual(manifest["comparison_warnings"], [])
         self.assertEqual(chart.call_args.args[1], result / "comparison.png")
         gantt.assert_called_once_with(
             [result / name for name in expected], result / "gantt.png"
         )
 
-    def test_real_discovery_includes_aging_without_domain(self):
+    def test_real_discovery_runs_every_compute_scheduler(self):
         policies = discover_schedulers()
-        self.assertIn("sjf-w-aging", policies)
+        self.assertIn("fifo", policies)
+        self.assertIn("sjf", policies)
         with (
             patch(
                 "experiments.compare_schedulers.discover_schedulers",
@@ -133,29 +128,17 @@ class BatchTests(unittest.TestCase):
             run_experiment(output_dir=self.output)
         discover.assert_called_once_with()
         self.assertEqual(
-            {
-                command[command.index("--network-policy") + 1]
-                for command in self.commands
-            },
+            {command[command.index("--policy") + 1] for command in self.commands},
             set(policies),
         )
-        self.assertTrue(
-            all(
-                command[command.index("--policy") + 1] == "fifo"
-                for command in self.commands
-            )
-        )
 
-    def test_presets_keep_compute_fixed_for_every_network_policy(self):
-        for experiment, workload, config, compute in (
-            ("jetson", "single-processor-demo", "jetson_orin_nano", "fifo"),
-            ("h100", "policy-demo", "h100_sxm_pair", "none"),
-        ):
+    def test_presets_compare_compute_policies(self):
+        for experiment, workload, config in (("h100", "policy-demo", "h100_sxm_pair"),):
             with (
                 self.subTest(experiment=experiment),
                 patch(
                     "experiments.compare_schedulers.discover_schedulers",
-                    return_value={"fifo": object, "sjf-w-aging": object},
+                    return_value={"fifo": object, "sjf": object},
                 ),
                 patch(
                     "experiments.compare_schedulers.subprocess.run",
@@ -167,9 +150,9 @@ class BatchTests(unittest.TestCase):
             ):
                 self.commands.clear()
                 output = run_experiment(experiment, output_dir=self.output / experiment)
-                for command in self.commands:
+                for policy, command in zip(("fifo", "sjf"), self.commands):
                     self.assertEqual(command[command.index("--workload") + 1], workload)
-                    self.assertEqual(command[command.index("--policy") + 1], compute)
+                    self.assertEqual(command[command.index("--policy") + 1], policy)
                     self.assertEqual(
                         Path(command[command.index("--config-dir") + 1]).name, config
                     )
@@ -190,8 +173,8 @@ class BatchTests(unittest.TestCase):
         child.assert_not_called()
         self.assertFalse(self.output.exists())
 
-    def test_mismatched_child_policy_metadata_is_rejected_before_axis_is_saved(self):
-        for field, value in (("network_policy", "wrong"), ("scheduling_policy", "sjf")):
+    def test_mismatched_child_compute_policy_metadata_is_rejected(self):
+        for field, value in (("scheduling_policy", "sjf"),):
             with self.subTest(field=field):
                 output = self.output / field
 
@@ -293,9 +276,6 @@ class BatchTests(unittest.TestCase):
         for option in (
             "--policy=sjf",
             "--pol",
-            "--network-policy",
-            "--network-policy=sjf",
-            "--network-pol",
             "--output-dir",
             "--config-dir=x",
             "--list-policies",
@@ -323,6 +303,16 @@ class BatchTests(unittest.TestCase):
             ):
                 run_experiment(output_dir=self.output, timeout=timeout)
         self.assertFalse(self.output.exists())
+
+    def test_cli_defaults_to_h100(self):
+        with (
+            patch("sys.argv", ["compare_schedulers"]),
+            patch("experiments.compare_schedulers.run_experiment") as experiment,
+        ):
+            main()
+        self.assertEqual(experiment.call_args.args, ("h100",))
+        self.assertIsNone(experiment.call_args.kwargs["workload"])
+        self.assertIsNone(experiment.call_args.kwargs["config_dir"])
 
     def test_cli_overrides_and_forwarding(self):
         with (
@@ -358,20 +348,19 @@ class BatchSimulationTests(unittest.TestCase):
     @unittest.skipUnless(
         shutil.which(BINARIES["congestion-aware"]), "requires container ASTRA binary"
     )
-    def test_both_named_experiments_complete_and_generate_png(self):
+    def test_h100_experiment_completes_and_generates_png(self):
         with tempfile.TemporaryDirectory() as directory:
-            for name in ("jetson", "h100"):
+            for name in ("h100",):
                 with self.subTest(experiment=name), redirect_stdout(io.StringIO()):
                     output = run_experiment(
                         name, output_dir=Path(directory) / name, timeout=30
                     )
                     manifest = json.loads((output / "batch.json").read_text())
                     self.assertEqual(manifest["status"], "completed")
-                    self.assertEqual(manifest["comparison_axis"], "network_policy")
+                    self.assertNotIn("comparison_axis", manifest)
                     self.assertEqual(
                         set(manifest["policies"]), set(discover_schedulers())
                     )
-                    self.assertIn("sjf-w-aging", manifest["policies"])
                     self.assertEqual(
                         manifest["completed_policies"], manifest["policies"]
                     )
@@ -392,11 +381,10 @@ class BatchSimulationTests(unittest.TestCase):
                             (output / policy / "summary.json").read_text()
                         )
                         self.assertEqual(summary["status"], "completed")
-                        self.assertEqual(summary["network_policy"], policy)
-                        self.assertEqual(summary["comparison_axis"], "network_policy")
+                        self.assertNotIn("comparison_axis", summary)
                         self.assertEqual(
                             summary["scheduling_policy"],
-                            "fifo" if name == "jetson" else "none",
+                            policy,
                         )
 
 

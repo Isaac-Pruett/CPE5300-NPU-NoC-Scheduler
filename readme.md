@@ -42,5 +42,6 @@ traces, a summary, event timestamps, and a Gantt chart under
 29, 2026. That validates tested behavior, not hardware calibration or the outcome
 of the proposed bandwidth/latency study.
 
-Compute-policy, single-processor, and speculative-decoding demos remain available
-as supporting experiments. Phase-aware network scheduling remains future work.
+Compute-policy and speculative-decoding demos remain available as supporting
+experiments. `make benchmark` defaults to the H100-inspired `policy-demo`
+comparison. Phase-aware network scheduling remains future work.
