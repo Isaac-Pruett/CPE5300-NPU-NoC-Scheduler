@@ -216,6 +216,13 @@ def main() -> None:
         type=int,
         help="Disaggregated per-rank layer budget; required for study, development default 2 us",
     )
+    parser.add_argument(
+        "--chip-profile",
+        type=str,
+        help="Path to a roofline chip-profile JSON; derives layer compute from hardware "
+        "instead of explicit durations (disaggregated workload only)",
+    )
+
     parser.add_argument("--k", type=int, default=4)
     parser.add_argument("--accepted-tokens", type=int, default=3)
     parser.add_argument("--draft-compute-us", type=int, default=100)
@@ -274,9 +281,11 @@ def main() -> None:
         args.development_case
         or args.prefill_layer_compute_us is not None
         or args.decode_layer_compute_us is not None
+        or args.chip_profile is not None
     ):
         parser.error(
-            "development-case and layer-compute options require disaggregated-prefill-decode"
+            "development-case, layer-compute, and chip-profile options require "
+            "disaggregated-prefill-decode"
         )
 
     if args.workload == "disaggregated-prefill-decode":
@@ -286,9 +295,21 @@ def main() -> None:
                 "the generator fixes per-rank compute ordering"
             )
 
+        chip_profile = None
         prefill_us = args.prefill_layer_compute_us
         decode_us = args.decode_layer_compute_us
-        if args.development_case:
+        if args.chip_profile is not None:
+            if prefill_us is not None or decode_us is not None:
+                parser.error(
+                    "--chip-profile cannot be combined with explicit layer-compute options"
+                )
+            from workloads.disaggregated_prefill_decode import load_chip_profile
+
+            try:
+                chip_profile = load_chip_profile(args.chip_profile)
+            except (OSError, ValueError) as exc:
+                parser.error(f"--chip-profile: {exc}")
+        elif args.development_case:
             prefill_us = 10 if prefill_us is None else prefill_us
             decode_us = 2 if decode_us is None else decode_us
         try:
@@ -299,6 +320,7 @@ def main() -> None:
                 decode_passes=1 if args.development_case else 15,
                 prefill_layer_compute_us=prefill_us,
                 decode_layer_compute_us=decode_us,
+                chip_profile=chip_profile,
             )
         except ValueError as exc:
             parser.error(str(exc))

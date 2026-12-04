@@ -12,10 +12,82 @@ from pathlib import Path
 from typing import Any
 
 from speculative.event_model import Event, EventTrace, EventType
+from workloads.roofline import ChipProfile, decode_layer_cost, prefill_layer_cost
 
-# compute_roofline_layer_us
 
-# load_chip_profile
+def load_chip_profile(path: str | Path) -> ChipProfile:
+    """Load a roofline ChipProfile from a JSON file.
+
+    Required keys: name, peak_flops_per_s, hbm_bytes_per_s.
+    Optional keys: mfu (default 0.5), hbm_eff (default 0.75).
+    Convert vendor TFLOP/s and TB/s to FLOP/s and bytes/s before saving the file,
+    and record the source and units alongside the values.
+    """
+    data = json.loads(Path(path).read_text())
+    try:
+        return ChipProfile(
+            name=str(data["name"]),
+            peak_flops_per_s=float(data["peak_flops_per_s"]),
+            hbm_bytes_per_s=float(data["hbm_bytes_per_s"]),
+            mfu=float(data.get("mfu", 0.5)),
+            hbm_eff=float(data.get("hbm_eff", 0.75)),
+        )
+    except KeyError as exc:
+        raise ValueError(f"chip profile missing required key: {exc}") from exc
+
+
+def compute_roofline_layer_us(
+    profile: ChipProfile,
+    *,
+    batch_size: int,
+    prompt_len: int,
+    decode_passes: int,
+    hidden_size: int,
+    ffn_hidden_size: int,
+    num_heads: int,
+    num_kv_heads: int,
+    head_dim: int,
+    weight_bytes: int = 2,
+    kv_bytes: int = 2,
+) -> tuple[int, int, dict[str, Any]]:
+    """Return (prefill_us, decode_us, roofline_metadata) from the roofline model.
+
+    The decode context length is the prompt plus the last decode step, which is
+    the largest KV cache the decode phase re-reads in this fixed workload.
+    """
+    shape = dict(
+        hidden_size=hidden_size,
+        ffn_hidden_size=ffn_hidden_size,
+        num_heads=num_heads,
+        num_kv_heads=num_kv_heads,
+        head_dim=head_dim,
+        weight_bytes=weight_bytes,
+        kv_bytes=kv_bytes,
+    )
+    prefill = prefill_layer_cost(
+        profile, batch_size=batch_size, prompt_len=prompt_len, **shape
+    )
+    context_len = prompt_len + decode_passes
+    decode = decode_layer_cost(
+        profile, batch_size=batch_size, context_len=context_len, **shape
+    )
+    metadata = {
+        "chip_name": profile.name,
+        "peak_flops_per_s": profile.peak_flops_per_s,
+        "hbm_bytes_per_s": profile.hbm_bytes_per_s,
+        "mfu": profile.mfu,
+        "hbm_eff": profile.hbm_eff,
+        "ffn_hidden_size": ffn_hidden_size,
+        "num_heads": num_heads,
+        "decode_context_len": context_len,
+        "prefill_bound": prefill.bound,
+        "prefill_t_compute_us": prefill.t_compute_us,
+        "prefill_t_memory_us": prefill.t_memory_us,
+        "decode_bound": decode.bound,
+        "decode_t_compute_us": decode.t_compute_us,
+        "decode_t_memory_us": decode.t_memory_us,
+    }
+    return prefill.duration_us, decode.duration_us, metadata
 
 
 def build_disaggregated_4p4d(
@@ -26,32 +98,56 @@ def build_disaggregated_4p4d(
     hidden_size: int = 8192,
     num_kv_heads: int = 8,
     head_dim: int = 128,
-    total_params_b: float = 70.0,
-    peak_tflops_fp8: float = 6700.0,
-    hbm_bw_gbps: float = 15400.0,
-    mfu: float = 0.65,
-    hbm_eff: float = 0.75,
+    num_heads: int = 64,
+    ffn_hidden_size: int = 28672,
     prefill_layer_compute_us: int | None = None,
     decode_layer_compute_us: int | None = None,
+    chip_profile: ChipProfile | None = None,
     pipelined_kv: bool = False,
     concurrent_requests: int = 1,
     request_interarrival_us: int | None = None,
-    profile: dict[str, Any] | None = None,
 ) -> EventTrace:
-    """Split each synthetic layer budget equally between attention and MLP.
+    """Split each layer budget equally between attention and MLP.
 
-    Durations are integer microseconds: attention gets floor(total / 2), and
-    MLP gets the remainder. This is a fixed modeling assumption, not a measured
-    kernel breakdown. Prefill produces the first token before decode passes.
+    Per-layer compute durations come from either explicit integer microseconds
+    (prefill_layer_compute_us / decode_layer_compute_us) or a roofline estimate
+    derived from chip_profile. Exactly one source must be supplied. Durations are
+    integer microseconds: attention gets floor(total / 2), MLP gets the remainder.
+    This split is a fixed modeling assumption, not a measured kernel breakdown.
+    Prefill produces the first token before decode passes.
     """
     if min(num_layers, batch_size, prompt_len, decode_passes, concurrent_requests) < 1:
         raise ValueError(
             "num_layers, batch_size, prompt_len, decode_passes, and concurrent_requests must all be positive"
         )
 
-    if prefill_layer_compute_us is None or decode_layer_compute_us is None:
+    explicit = (
+        prefill_layer_compute_us is not None or decode_layer_compute_us is not None
+    )
+    if explicit and chip_profile is not None:
         raise ValueError(
-            "Explicit prefill_layer_compute_us and decode_layer_compute_us are required"
+            "Supply either explicit layer compute durations or a chip_profile, not both"
+        )
+
+    roofline_metadata: dict[str, Any] | None = None
+    if chip_profile is not None:
+        prefill_layer_compute_us, decode_layer_compute_us, roofline_metadata = (
+            compute_roofline_layer_us(
+                chip_profile,
+                batch_size=batch_size,
+                prompt_len=prompt_len,
+                decode_passes=decode_passes,
+                hidden_size=hidden_size,
+                ffn_hidden_size=ffn_hidden_size,
+                num_heads=num_heads,
+                num_kv_heads=num_kv_heads,
+                head_dim=head_dim,
+            )
+        )
+    elif prefill_layer_compute_us is None or decode_layer_compute_us is None:
+        raise ValueError(
+            "Explicit prefill_layer_compute_us and decode_layer_compute_us are required "
+            "when no chip_profile is given"
         )
 
     for name, value in (
@@ -271,13 +367,20 @@ def build_disaggregated_4p4d(
             "kv_bytes_per_rank": kv_bytes_per_rank,
             "prefill_layer_compute_us": p_us,
             "decode_layer_compute_us": d_us,
-            "compute_model": "explicit_synthetic",
+            "compute_model": (
+                "roofline" if roofline_metadata is not None else "explicit_synthetic"
+            ),
             "compute_segmentation": "attention_compute -> attention_ring -> mlp_compute -> mlp_ring",
             "compute_split": "equal_integer_us_attention_floor_mlp_remainder",
             "prefill_attention_compute_us": p_attn_us,
             "prefill_mlp_compute_us": p_mlp_us,
             "decode_attention_compute_us": d_attn_us,
             "decode_mlp_compute_us": d_mlp_us,
+            **(
+                {"roofline": roofline_metadata}
+                if roofline_metadata is not None
+                else {}
+            ),
         },
     )
     trace.validate()

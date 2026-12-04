@@ -1,0 +1,5 @@
+# Bandwidth-sweep point: FullyConnected 8-rank, 50 GB/s per direction, fixed 500 ns latency.
+topology: [ FullyConnected ]
+npus_count: [ 8 ]
+bandwidth: [ 50.0 ]
+latency: [ 500.0 ]

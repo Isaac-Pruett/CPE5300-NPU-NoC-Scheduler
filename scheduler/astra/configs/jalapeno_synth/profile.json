@@ -1,0 +1,5 @@
+{
+  "description": "OpenAI/Broadcom Jalapeno: no reliable public per-link interconnect specification found. 300 GB/s per direction is a SYNTHETIC placeholder sensitivity point, NOT a vendor figure. Do not cite as Jalapeno bandwidth.",
+  "status": "synthetic",
+  "bandwidth_gbps_per_direction": 300.0
+}

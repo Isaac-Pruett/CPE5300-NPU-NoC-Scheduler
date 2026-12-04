@@ -4,17 +4,16 @@ Run the commands below from the **repository root**, after `docker compose build
 Every Python command and simulator process runs in the project container. Do not
 create a host virtual environment or copy traces into a container by ID.
 
-For what to implement next, see the [current experiment procedure](../docs/NEXT_STEPS.md).
+For the measured outcome and reproduction steps, see [the results](../docs/RESULTS.md).
 
 ## Current research focus and command availability
 
-The study fixes an eight-chip TP4 prefill / TP4 decode workload and varies only
-networking. The synthetic generator, explicit TP rings, bulk KV handoff, and runner
-integration are implemented. The tiny case completes end to end on the generic
-eight-rank fabric. Full study validation, phase metrics, frozen-trace network
-sweeps, and hardware calibration remain separate work. See
-[the implementation plan](../docs/NEXT_STEPS.md),
-[hardware targets](../docs/HARDWARE_MODELING.md), and
+The project measures how a fixed eight-chip TP4 prefill / TP4 decode Llama workload
+responds to network bandwidth and to HBM bandwidth (via a roofline compute model),
+on ASTRA-sim's analytical congestion-aware backend. The synthetic generator, TP
+rings, bulk KV handoff, roofline model, sweep configs, and figures are implemented.
+See [the results](../docs/RESULTS.md), [the inference study](../docs/INFERENCE_STUDY.md),
+[the compute model](../docs/COMPUTE_MODEL.md), and
 [WORKLOAD_SPEC.md](../docs/WORKLOAD_SPEC.md).
 
 `make simulate` runs the original two-rank pipeline. `make benchmark` sweeps
@@ -39,8 +38,20 @@ split equally between attention and MLP. Override them with
 `--prefill-layer-compute-us` and `--decode-layer-compute-us`.
 
 Without `--development-case`, the runner uses the accepted study dimensions
-(80 layers, batch 4, 1024 prompt tokens, 15 incremental decode passes). Both layer
-compute budgets must then be supplied explicitly; no hardware timing is inferred.
+(80 layers, batch 4, 1024 prompt tokens, 15 incremental decode passes). Supply the
+per-layer compute one of two ways: explicit budgets with
+`--prefill-layer-compute-us` and `--decode-layer-compute-us`, or a roofline chip
+profile with `--chip-profile <path.json>`. The two are mutually exclusive. The
+roofline model derives per-layer durations from the chip's peak FLOPs and HBM
+bandwidth; see [the compute model](../docs/COMPUTE_MODEL.md). Example:
+
+```bash
+docker compose run --rm scheduler python -m astra.run \
+  --workload disaggregated-prefill-decode \
+  --config-dir generic_8rank --policy none \
+  --chip-profile astra/configs/generic_8rank/chip_profile.json
+```
+
 Development/layer-budget options are only valid for this workload. It currently
 requires `--policy none`: rank-local dependencies fix compute order, while ASTRA
 simulates communication. Use a matching eight-rank config explicitly; the global
@@ -255,9 +266,6 @@ are relative to the process working directory; use `./two_rank` to explicitly
 select a local directory with the same name as a preset. Docker commands run
 in `/workspace/scheduler`, with the host `scheduler/` directory mounted there.
 Place custom configs under that directory or supply an additional Docker mount.
-The incomplete `NVIDIA_H100`, `TPU_v3`, and old `workloads` drafts now live in
-`scheduler/astra/config_drafts/` and are not listed as presets;
-the complete presets above are separate from those drafts.
 
 Every `summary.json` now contains a `hardware` record with the preset/directory
 name, source path, rank count, description, and SHA-256 hashes. The exact validated
@@ -623,12 +631,10 @@ or `.et` suffix. The converter encodes rank-local ordering in `data_deps` and us
 `--comm-priority` sets a common trace attribute; the analytical backend does not
 use it to implement phase-aware link arbitration.
 
-## Profiling, estimates, plotting, and tests
+## Estimates, plotting, and tests
 
 ```bash
-docker compose run --rm scheduler python main.py
-docker compose run --rm scheduler python profile_workload.py
-docker compose run --rm scheduler python inspect_trace.py traces/kineto_trace_rank0.json
+docker compose run --rm scheduler python inspect_trace.py <events.json>
 docker compose run --rm scheduler python experiments/sweep_speculation.py
 docker compose run --rm scheduler python plot_results.py
 docker compose run --rm scheduler python -m unittest discover -s tests -v

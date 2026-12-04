@@ -1,0 +1,98 @@
+{
+  "network_sweep": [
+    {
+      "bandwidth_gbps": 10,
+      "kv_handoff_end": 2829170500,
+      "total": 3683953045
+    },
+    {
+      "bandwidth_gbps": 25,
+      "kv_handoff_end": 1910420500,
+      "total": 2752027000
+    },
+    {
+      "bandwidth_gbps": 50,
+      "kv_handoff_end": 1604170500,
+      "total": 2441385000
+    },
+    {
+      "bandwidth_gbps": 100,
+      "kv_handoff_end": 1451045500,
+      "total": 2286056800
+    },
+    {
+      "bandwidth_gbps": 200,
+      "kv_handoff_end": 1374483000,
+      "total": 2208399900
+    },
+    {
+      "bandwidth_gbps": 400,
+      "kv_handoff_end": 1336201270,
+      "total": 2169570970
+    },
+    {
+      "bandwidth_gbps": 800,
+      "kv_handoff_end": 1317060885,
+      "total": 2150156985
+    },
+    {
+      "bandwidth_gbps": 1800,
+      "kv_handoff_end": 1306426911,
+      "total": 2139364611
+    }
+  ],
+  "compute_sweep": [
+    {
+      "hbm_tbps": 0.5,
+      "prefill_us": 16218,
+      "decode_us": 4609,
+      "decode_bound": "memory"
+    },
+    {
+      "hbm_tbps": 1.0,
+      "prefill_us": 16218,
+      "decode_us": 2304,
+      "decode_bound": "memory"
+    },
+    {
+      "hbm_tbps": 3.35,
+      "prefill_us": 16218,
+      "decode_us": 688,
+      "decode_bound": "memory"
+    },
+    {
+      "hbm_tbps": 8.0,
+      "prefill_us": 16218,
+      "decode_us": 288,
+      "decode_bound": "memory"
+    },
+    {
+      "hbm_tbps": 20.0,
+      "prefill_us": 16218,
+      "decode_us": 115,
+      "decode_bound": "memory"
+    }
+  ],
+  "vendors": [
+    {
+      "label": "Rubin (NVLink6)",
+      "bandwidth_gbps": 1800,
+      "total": 2139364611
+    },
+    {
+      "label": "MI455X (UALink)",
+      "bandwidth_gbps": 1800,
+      "total": 2139364611
+    },
+    {
+      "label": "Ironwood (ICI)",
+      "bandwidth_gbps": 600,
+      "total": 2156623193
+    },
+    {
+      "label": "Jalapeno (synthetic)",
+      "bandwidth_gbps": 300,
+      "total": 2182504346
+    }
+  ]
+}

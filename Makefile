@@ -15,7 +15,7 @@ EXPERIMENT ?= jetson
 BENCHMARK_DIR ?=
 BENCHMARK_ARGS ?=
 
-.PHONY: build simulate speculative test profile inspect sweep plot compare gantt policy-demo jetson-demo benchmark configs policies shell
+.PHONY: build simulate speculative test study sweep plot compare gantt policy-demo jetson-demo benchmark configs policies shell
 build:
 	$(COMPOSE) build
 
@@ -34,11 +34,8 @@ policies:
 test:
 	$(RUN) python -m unittest discover -s tests -v
 
-profile:
-	$(RUN) python profile_workload.py
-
-inspect:
-	$(RUN) python inspect_trace.py traces/kineto_trace_rank0.json
+study:
+	$(RUN) python -m experiments.plot_option_d
 
 sweep:
 	$(RUN) python experiments/sweep_speculation.py

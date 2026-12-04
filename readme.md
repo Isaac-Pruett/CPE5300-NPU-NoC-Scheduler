@@ -1,46 +1,52 @@
-# Prefill/decode interconnect study
+# Compute vs communication in disaggregated LLM inference
 
-**Planned research question:** How do network bandwidth, latency, and topology
-affect KV-cache handoff and decode timing for a fixed eight-chip 4P/4D workload?
+**Research question:** For a fixed eight-chip disaggregated prefill/decode Llama
+workload, how does performance split between compute and communication, and which
+dominates under different network and memory conditions?
 
-Ranks 0–3 will form one TP=4 prefill worker; ranks 4–7 will form one TP=4 decode
-worker. Workload, compute durations, collective algorithm and placement stay
-fixed while network settings vary. Target network families are Rubin, MI455X,
-Ironwood, and Jalapeño, subject to verified modeling assumptions.
+**Answer (measured):** Prefill is compute-bound, decode is memory-bound, and the
+KV-cache handoff is communication-bound on the critical path. Network bandwidth
+helps with sharp diminishing returns past a knee; HBM bandwidth helps decode
+specifically (40x) while leaving prefill unchanged. See
+[docs/RESULTS.md](docs/RESULTS.md) and [docs/INFERENCE_STUDY.md](docs/INFERENCE_STUDY.md).
 
-**Implementation status:** the eight-chip disaggregated workload is not built yet.
-The runnable `prefill-decode` example remains a two-rank pipeline where both ranks
-execute both phases. `make simulate` below runs that existing regression.
+## Overview
 
-The accepted laptop-scale study uses 80 layers, batch 4, 1024 input tokens,
-16 total output tokens, BF16 KV/activations, and one batch. These are simulated
-operations; the laptop does not load a 70B model. See the workload specification
-for development-sized checks and remaining implementation decisions.
+- Eight simulated accelerators: TP4 prefill worker (ranks 0-3), TP4 decode worker
+  (ranks 4-7), connected through a shared switch.
+- Workload dimensions are based on Llama-3.3-70B; per-layer compute is
+  roofline-estimated. No model weights are loaded.
+- Two independent sweeps (network bandwidth; HBM bandwidth) isolate the
+  communication and compute/memory cost centers.
+- Phase-aware network scheduling was explored and is noted as future work.
 
-## Start here
+## Quick start
 
-- [Documentation overview and current status](docs/readme.md)
-- [Fixed laptop-scale workload](docs/WORKLOAD_SPEC.md)
-- [Architecture and model boundaries](docs/ARCHITECTURE.md)
-- [Experiment procedure and next steps](docs/NEXT_STEPS.md)
-- [Hardware targets and accuracy requirements](docs/HARDWARE_MODELING.md)
-- [Detailed command reference](scheduler/README.md)
-- [Student-authored inference testing notes](docs/INFERENCE_STUDY.md)
-
-From this repository root, with Docker running:
+With Docker running, from the repository root:
 
 ```bash
 docker compose build
-make test
-make simulate
+make test          # unit + integration tests
+# network + compute sweeps and figures: see docs/INFERENCE_STUDY.md "Reproduce"
+docker compose run --rm scheduler python -m experiments.plot_option_d
 ```
 
-Builds, Python tools, and simulations run inside Docker. Source and results stay
-on the host through the scheduler bind mount. A new run saves configurations,
-traces, a summary, event timestamps, and a Gantt chart under
-`scheduler/results/raw/`. The student reported all 115 tests passing on November
-29, 2026. That validates tested behavior, not hardware calibration or the outcome
-of the proposed bandwidth/latency study.
+Results, config snapshots, event timing, and summaries are written under
+`scheduler/results/raw/`.
 
-Compute-policy, single-processor, and speculative-decoding demos remain available
-as supporting experiments. Phase-aware network scheduling remains future work.
+## Start here
+
+- [Documentation overview](docs/readme.md)
+- [Results and reproduction](docs/RESULTS.md)
+- [Compute model (roofline)](docs/COMPUTE_MODEL.md)
+- [Prior work and justification](docs/PRIOR_WORK.md)
+- [Workload specification](docs/WORKLOAD_SPEC.md)
+- [Architecture and model boundaries](docs/ARCHITECTURE.md)
+- [Command reference](scheduler/README.md)
+
+## Scope and honesty
+
+Results are from a simulator, not hardware. Compute times are roofline estimates,
+not profiled kernels. The contention workload is a controlled scenario built to
+create shared-link contention, not a production serving trace. These boundaries
+are stated in [docs/RESULTS.md](docs/RESULTS.md).

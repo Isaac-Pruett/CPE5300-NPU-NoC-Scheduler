@@ -28,7 +28,7 @@ These are two tensor-parallel workers, not four independent replicas per phase.
 The prefill and decode workers each need a copy of the model sharded over their
 four chips; do not divide one model copy across all eight as if it were a pipeline.
 The 4P/4D split stays fixed. Device names describe network-inspired scenarios, not
-full calibrated chip performance. See [hardware modeling](HARDWARE_MODELING.md).
+full calibrated chip performance.
 
 ## 1. Use the accepted laptop-scale workload
 

@@ -1,3 +1,12 @@
+# Pending Questions
+
+Do we use garnet? or some other network sim backend?
+
+Keep using the Anaytical model
+
+Do we include embedded workload at all? maybe at the end of results?
+
+
 # Architecture and model boundaries
 
 ## Planned target versus implemented baseline
@@ -7,7 +16,7 @@ worker (4–7), connected by explicit KV-cache handoffs. Workload and compute st
 fixed while network parameters vary. The synthetic generator and runner are now
 implemented, with a tiny end-to-end run validated on `generic_8rank`. Full study
 validation, phase metric extraction, and frozen-input network sweeps remain; see
-[the implementation plan](NEXT_STEPS.md) and [hardware requirements](HARDWARE_MODELING.md).
+[the results](RESULTS.md) and [next steps](NEXT_STEPS.md).
 
 The planned laptop-scale workload and its development case are specified in
 [WORKLOAD_SPEC.md](WORKLOAD_SPEC.md). No 70B model is loaded during simulation.
@@ -105,11 +114,13 @@ bandwidth, and 500 ns latency. `FullyConnected`, `Ring`, and `Switch` are recogn
 `Mesh2D` is not. A two-node ring is rejected for congestion-aware runs. Singleton
 FullyConnected is supported by the checked-in patch for compute-only experiments.
 
-Complete presets are `two_rank`, `h100_sxm_pair`, `tpu_v3_pair`,
-`ethernet_100g_pair`, `jalapeno_experimental`, and `jetson_orin_nano`.
-Jetson has one endpoint; the others have two. Incomplete drafts were moved to `scheduler/astra/config_drafts/` and are not
-selectable presets. Device-inspired names do not establish
-calibration. With roofline disabled, trace durations determine computation;
+Two-endpoint presets are `two_rank`, `h100_sxm_pair`, `tpu_v3_pair`,
+`ethernet_100g_pair`, and `jalapeno_experimental`; `jetson_orin_nano` has one
+endpoint. The eight-rank configs `generic_8rank` (FullyConnected) and
+the `net_bw_*` family (bandwidth sweep) and the `*_scaleup` / `jalapeno_synth`
+vendor scenarios drive the sensitivity study. Device-inspired names do not
+establish calibration.
+With ASTRA's internal roofline disabled, trace durations determine computation;
 changing peak performance or memory bandwidth does not rescale those durations.
 See [the reference](../scheduler/README.md) for preset-specific assumptions.
 

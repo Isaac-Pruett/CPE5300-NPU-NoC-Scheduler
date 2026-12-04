@@ -1,0 +1,5 @@
+{
+  "description": "AMD MI455X (UALink/UALoE): ~1.8 TB/s unidirectional per GPU -> 1800 GB/s per direction. Source: techpowerup / servethehome Helios deep dive. Specification-derived bandwidth scenario; not a calibrated MI455X model.",
+  "status": "specification-derived",
+  "bandwidth_gbps_per_direction": 1800.0
+}

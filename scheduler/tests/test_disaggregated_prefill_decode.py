@@ -19,6 +19,42 @@ from workloads.disaggregated_prefill_decode import (
     build_development_trace,
     build_disaggregated_4p4d,
 )
+from workloads.roofline import ChipProfile
+
+
+class RooflineComputeTests(unittest.TestCase):
+    def _profile(self):
+        return ChipProfile(
+            name="test",
+            peak_flops_per_s=1.0e15,
+            hbm_bytes_per_s=3.35e12,
+            mfu=0.5,
+            hbm_eff=0.75,
+        )
+
+    def test_roofline_sets_compute_model_and_phase_bounds(self):
+        trace = build_disaggregated_4p4d(chip_profile=self._profile())
+        trace.validate()
+        self.assertEqual(trace.parameters["compute_model"], "roofline")
+        roofline = trace.parameters["roofline"]
+        # Prefill processes all prompt tokens: compute-bound.
+        self.assertEqual(roofline["prefill_bound"], "compute")
+        # Decode processes one token but re-reads the KV cache: memory-bound.
+        self.assertEqual(roofline["decode_bound"], "memory")
+        self.assertGreater(trace.parameters["prefill_layer_compute_us"], 0)
+        self.assertGreater(trace.parameters["decode_layer_compute_us"], 0)
+
+    def test_explicit_and_profile_are_mutually_exclusive(self):
+        with self.assertRaises(ValueError):
+            build_disaggregated_4p4d(
+                prefill_layer_compute_us=5,
+                decode_layer_compute_us=2,
+                chip_profile=self._profile(),
+            )
+
+    def test_missing_both_compute_sources_fails(self):
+        with self.assertRaises(ValueError):
+            build_disaggregated_4p4d()
 
 
 class DisaggregatedPrefillDecodeTests(unittest.TestCase):
@@ -317,6 +353,7 @@ class DisaggregatedRunnerTests(unittest.TestCase):
             decode_passes=1,
             prefill_layer_compute_us=0,
             decode_layer_compute_us=3,
+            chip_profile=None,
         )
 
     @unittest.skipUnless(

@@ -34,6 +34,8 @@ class Event:
     tag: str | None = None
     phase: str | None = None
     arrival_us: int = 0
+    request_id: int | None = None
+    priority_class: str | None = None
 
     def validate(self, num_ranks: int) -> None:
         """Validate fields that do not require the complete event graph."""
@@ -52,6 +54,23 @@ class Event:
             raise ValueError(f"event {self.event_id} must have a name")
         if self.phase not in {None, "prefill", "decode"}:
             raise ValueError(f"event {self.event_id} has invalid phase {self.phase}")
+        if self.request_id is not None and (
+            type(self.request_id) is not int or self.request_id < 0
+        ):
+            raise ValueError(
+                f"event {self.event_id} request_id must be a non-negative integer when set"
+            )
+        if self.priority_class not in {None, "decode", "bulk"}:
+            raise ValueError(
+                f"event {self.event_id} has invalid priority_class {self.priority_class}"
+            )
+        if (
+            self.priority_class is not None
+            and self.event_type is EventType.COMPUTE
+        ):
+            raise ValueError(
+                f"event {self.event_id} priority_class applies to communication only"
+            )
         if self.event_id in self.dependencies:
             raise ValueError(f"event {self.event_id} cannot depend on itself")
         if len(self.dependencies) != len(set(self.dependencies)):
@@ -90,7 +109,16 @@ class Event:
             "name": self.name,
             "dependencies": list(self.dependencies),
         }
-        for key in ("duration_us", "src", "dst", "bytes", "tag", "phase"):
+        for key in (
+            "duration_us",
+            "src",
+            "dst",
+            "bytes",
+            "tag",
+            "phase",
+            "request_id",
+            "priority_class",
+        ):
             value = getattr(self, key)
             if value is not None:
                 result[key] = value
@@ -114,6 +142,8 @@ class Event:
             tag=data.get("tag"),
             phase=data.get("phase"),
             arrival_us=data.get("arrival_us", 0),
+            request_id=data.get("request_id"),
+            priority_class=data.get("priority_class"),
         )
 
 
