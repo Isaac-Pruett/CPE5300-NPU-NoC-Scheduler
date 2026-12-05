@@ -19,12 +19,13 @@ per-rank compute order (`--policy none`).
 
 ## Implemented workloads
 
-| CLI workload                   | Resources and behavior                                       | Role in this project                                         |
-| ------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| `prefill-decode`               | Two stages; one prefill pass and sequential decode passes    | Existing two-rank regression; not the planned 4P/4D workload |
-| `disaggregated-prefill-decode` | Eight ranks, TP4 workers, explicit rings and bulk KV handoff | Tiny case validated; full network study remains              |
-| `speculative`                  | Draft on rank 0; verify once on rank 1                       | Separate draft/verify regression                             |
-| `policy-demo`                  | Independent long/short tasks with communication dependencies | Controlled compute-ordering comparison                       |
+| CLI workload                   | Resources and behavior                                                    | Role in this project                                         |
+| ------------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `prefill-decode`               | Two stages; one prefill pass and sequential decode passes                 | Existing two-rank regression; not the planned 4P/4D workload |
+| `disaggregated-prefill-decode` | Eight ranks, TP4 workers, explicit rings and bulk KV handoff              | Tiny case validated; full network study remains              |
+| `prefill-decode-many`          | Independent request sources, shared final destination; requests + 1 ranks | Runtime policy contention experiments                        |
+| `speculative`                  | Draft on rank 0; verify once on rank 1                                    | Separate draft/verify regression                             |
+| `policy-demo`                  | Independent long/short tasks with communication dependencies              | Controlled compute-ordering comparison                       |
 
 The [prefill/decode generator](../scheduler/workloads/prefill_decode.py) uses
 1,000 us of prefill compute per rank, 100 us per decode step per rank, 1 MiB of
@@ -54,11 +55,12 @@ than a simulated rejection/rollback loop.
 ```mermaid
 flowchart TD
     A[Workload generator] --> B[Validated event graph]
-    B --> C[Offline compute ordering]
+    B --> C[Preserve workload dependencies and arrivals]
     C --> D[Chakra traces]
     E[Validated configuration snapshot] --> F[Patched ASTRA-sim]
     D --> F
-    F --> G[Analytical network backend]
+    F --> J[Runtime compute-ready policy or native compute]
+    J --> G[Independent analytical network policy]
     G --> H[Completion and event callbacks]
     H --> I[Summary, event CSV, transitions, Gantt]
 ```
@@ -69,28 +71,53 @@ preserves dependencies, phase labels, and arrival attributes in per-rank Chakra
 traces. [The runner](../scheduler/astra/run.py) snapshots configuration, executes
 ASTRA, and requires completion and complete event observations before success.
 
-## Scheduling is not network arbitration
+## Independent compute and network policies
 
-The Python `--policy` option selects compute events using automatically discovered
-[schedulers](../scheduler/schedulers/); use `--list-policies` for the current list.
-Whole compute events are non-preemptive; SJF/LJF use the supplied durations.
+`--policy` selects arrived, dependency-ready compute events in the patched ASTRA
+runtime using automatically discovered [schedulers](../scheduler/schedulers/).
+Whole compute events are non-preemptive; SJF/LJF use supplied durations.
+`--policy none` leaves compute scheduling native. The runner preserves workload
+dependencies and arrivals rather than imposing offline policy-order edges.
+Both Python runtime adapters recreate the scheduler and candidate Tasks at each
+decision from the current snapshot. Policy state does not persist across
+decisions; persistent aging, time slicing, and preemption are not implemented.
 
-For one-rank compute-only traces, [planning.py](../scheduler/astra/planning.py)
-uses one persistent policy, admits arrived/dependency-ready tasks at completion
-decisions, and advances its planning clock when idle. This is offline planning;
-ASTRA independently enforces the declared release times.
+`--network-policy` independently selects analytical link arbitration. FIFO (the
+default) stays native; non-FIFO uses the Python bridge and requires the
+congestion-aware backend. Congestion-unaware accepts only FIFO network policy.
+Both axes use `--list-policies` names; `none` is compute-only. The system JSON's
+`scheduling-policy` still controls ASTRA collective scheduling separately.
+This bridge does not implement detailed NoC routers or preemption.
 
-For network DAGs, the adapter symbolically traverses dependencies and matched
-communication edges, using a fresh scheduler per selection. Nonzero arrivals are
-rejected. It adds compute ordering dependencies; it does not schedule network
-messages using runtime congestion feedback.
+Rebuild with `docker compose build` for the compute-policy, transfer-phase, and
+analytical Python scheduler patches; source bind mounts cannot update binaries.
+A many-request run from the repository root is:
 
-The system JSON's `scheduling-policy` controls ASTRA collective scheduling; it is
-separate from the Python compute policy. `phase` and `comm_priority` attributes do
-not implement a phase-aware link or router queue; such scheduling remains future
-research. The Python compute policy defaults to FIFO.
-For the planned 4P/4D generator, define and validate the compute ordering once,
-then keep that ordering identical across network runs.
+```bash
+docker compose run --rm scheduler python -m astra.run \
+  --workload prefill-decode-many --requests-num 7 \
+  --config-dir generic_8rank --policy sjf --network-policy fifo --timeout 30
+```
+
+The batch runner accepts the Cartesian product of `--compute-policies` and
+`--network-policies`, defaulting to all discovered compute policies × FIFO network:
+
+```bash
+docker compose run --rm scheduler python -m experiments.compare_schedulers \
+  --workload prefill-decode-many --config-dir generic_8rank \
+  --compute-policies none fifo sjf --network-policies fifo sjf \
+  --output-dir results/raw/many-policy-matrix -- --requests-num 7
+```
+
+The default experiment configuration remains `h100_sxm_pair`; the seven-request
+workload needs eight ranks. Pair-labelled directories and `batch.json` retain
+both policy axes and implementation metadata. Summaries identify compute as
+`astra_ready_queue` (or `native` for `none`) and network as `python` only for
+non-FIFO congestion-aware arbitration (otherwise `native`). Trace parameters
+record `scheduling_policy` and `compute_scheduling_mode=runtime` (or `native`).
+Comparison ignores only known policy metadata, not changed workload parameters;
+changing either policy axis alone does not suppress speedup ratios.
+For a controlled network study, keep the compute policy and workload fixed.
 
 ## Configuration and hardware abstraction
 
@@ -106,8 +133,13 @@ bandwidth, and 500 ns latency. `FullyConnected`, `Ring`, and `Switch` are recogn
 FullyConnected is supported by the checked-in patch for compute-only experiments.
 
 Complete presets are `two_rank`, `h100_sxm_pair`, `tpu_v3_pair`,
-`ethernet_100g_pair`, `jalapeno_experimental`, and `jetson_orin_nano`.
-Jetson has one endpoint; the others have two. Incomplete drafts were moved to `scheduler/astra/config_drafts/` and are not
+`ethernet_100g_pair`, `jalapeno_experimental`, `jetson_orin_nano`, and `generic_8rank`.
+Jetson has one endpoint, `generic_8rank` has eight, and the others have two.
+`generic_8rank` is idealized FullyConnected, not a shared switch: sources may use
+distinct links to the same destination. Many requests sharing that destination
+do not guarantee shared-link contention or network-policy speedups; verify
+overlapping traffic on the same modeled link.
+Incomplete drafts were moved to `scheduler/astra/config_drafts/` and are not
 selectable presets. Device-inspired names do not establish
 calibration. With roofline disabled, trace durations determine computation;
 changing peak performance or memory bandwidth does not rescale those durations.
@@ -117,7 +149,8 @@ See [the reference](../scheduler/README.md) for preset-specific assumptions.
 
 [event_timing.py](../scheduler/astra/event_timing.py) validates actual simulator
 ready/start/end callbacks for every event. Ready includes release satisfaction
-and policy-added dependencies; start is dispatch; end is the completion callback.
+and any legacy offline policy-added dependencies; start is dispatch; end is the
+completion callback.
 The recorded clock period converts cycles to microseconds. Current patched builds
 use 1 ns per tick, but analysis should use the recorded value.
 

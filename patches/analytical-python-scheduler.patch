@@ -1,0 +1,137 @@
+diff --git a/include/astra-network-analytical/congestion_aware/Chunk.h b/include/astra-network-analytical/congestion_aware/Chunk.h
+--- a/include/astra-network-analytical/congestion_aware/Chunk.h
++++ b/include/astra-network-analytical/congestion_aware/Chunk.h
+@@ -8,6 +8,7 @@
+ #include "common/Type.h"
+ #include "congestion_aware/Type.h"
+ #include <memory>
++#include <string>
+ 
+ using namespace NetworkAnalytical;
+ 
+@@ -37,6 +38,9 @@
+      * @param callback_arg: argument of the callback
+      */
+     Chunk(ChunkSize chunk_size, Route route, Callback callback, CallbackArg callback_arg) noexcept;
++
++    // Original Chakra SEND metadata, retained across every hop.
++    std::string phase;
+ 
+     /**
+      * Get the current sitting device of the chunk
+diff --git a/congestion_aware/network/Link.cpp b/congestion_aware/network/Link.cpp
+--- a/congestion_aware/network/Link.cpp
++++ b/congestion_aware/network/Link.cpp
+@@ -8,12 +8,79 @@
+ #include "congestion_aware/Chunk.h"
+ #include "congestion_aware/Device.h"
+ #include <cassert>
++#include <Python.h>
++#include <cstdio>
++#include <cstdlib>
++#include <iterator>
+ 
+ using namespace NetworkAnalytical;
+ using namespace NetworkAnalyticalCongestionAware;
+ 
+ // declaring static event_queue
+ std::shared_ptr<EventQueue> Link::event_queue;
++
++
++// runtime-network-policy-v1: one shared interpreter, never finalized here.
++namespace {
++[[noreturn]] void network_policy_error(const char* context) {
++    if (Py_IsInitialized() && PyErr_Occurred()) PyErr_Print();
++    std::fprintf(stderr, "ASTRA runtime network policy: %s\n", context);
++    std::abort();  // Link callbacks are noexcept. Never silently fall back.
++}
++
++PyObject* network_selector() {
++    static bool initialized = false;
++    static PyObject* selector = nullptr;  // process lifetime; shared with compute
++    if (initialized) return selector;
++    const char* policy = std::getenv("ASTRA_NETWORK_POLICY");
++    if (policy == nullptr || std::string(policy) == "fifo") {
++        initialized = true;
++        return nullptr;
++    }
++    const char* path = std::getenv("ASTRA_SCHEDULER_PATH");
++    if (path == nullptr || *path == '\0')
++        network_policy_error("ASTRA_SCHEDULER_PATH is required");
++    if (!Py_IsInitialized()) Py_Initialize();
++    PyObject* search_path = PyUnicode_FromString(path);
++    if (search_path == nullptr) network_policy_error("invalid scheduler path");
++    const int inserted = PyList_Insert(PySys_GetObject("path"), 0, search_path);
++    Py_DECREF(search_path);
++    if (inserted < 0) network_policy_error("cannot add scheduler path");
++    PyObject* module = PyImport_ImportModule("astra.network_policy");
++    if (module == nullptr) network_policy_error("cannot import astra.network_policy");
++    PyObject* factory = PyObject_GetAttrString(module, "create_selector");
++    Py_DECREF(module);
++    if (factory == nullptr) network_policy_error("missing create_selector");
++    selector = PyObject_CallFunction(factory, "s", policy);
++    Py_DECREF(factory);
++    if (selector == nullptr) network_policy_error("create_selector failed");
++    initialized = true;
++    return selector;
++}
++
++size_t choose_pending(const std::list<std::unique_ptr<Chunk>>& pending) {
++    PyObject* selector = network_selector();
++    if (selector == nullptr) return 0;
++    PyObject* snapshot = PyList_New(pending.size());
++    if (snapshot == nullptr) network_policy_error("cannot allocate ready snapshot");
++    size_t i = 0;
++    for (const auto& chunk : pending) {
++        PyObject* row = Py_BuildValue("(Ks)",
++            static_cast<unsigned long long>(chunk->get_size()), chunk->phase.c_str());
++        if (row == nullptr) network_policy_error("cannot allocate candidate");
++        PyList_SET_ITEM(snapshot, i++, row);
++    }
++    PyObject* result = PyObject_CallMethod(selector, "choose", "O", snapshot);
++    Py_DECREF(snapshot);
++    if (result == nullptr) network_policy_error("choose failed");
++    if (!PyLong_CheckExact(result)) network_policy_error("choose must return an integer queue index");
++    const auto selected = PyLong_AsSize_t(result);
++    Py_DECREF(result);
++    if (PyErr_Occurred() || selected >= pending.size())
++        network_policy_error("selected index is not in the ready snapshot");
++    return selected;
++}
++}
+ 
+ void Link::link_become_free(void* const link_ptr) noexcept {
+     assert(link_ptr != nullptr);
+@@ -51,6 +118,7 @@
+ 
+ void Link::send(std::unique_ptr<Chunk> chunk) noexcept {
+     assert(chunk != nullptr);
++    network_selector();  // validate configuration even without contention
+ 
+     if (busy) {
+         // link is busy, add to pending chunks
+@@ -66,8 +134,9 @@
+     assert(pending_chunk_exists());
+ 
+     // get chunk to process
+-    auto chunk = std::move(pending_chunks.front());
+-    pending_chunks.pop_front();
++    auto selected = std::next(pending_chunks.begin(), choose_pending(pending_chunks));
++    auto chunk = std::move(*selected);
++    pending_chunks.erase(selected);
+ 
+     // service this chunk
+     schedule_chunk_transmission(std::move(chunk));
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -113,7 +113,8 @@
+     set_target_properties(Analytical_Congestion_Aware PROPERTIES COMPILE_WARNING_AS_ERROR ON)
+ 
+     # Link libraries
+-    target_link_libraries(Analytical_Congestion_Aware PUBLIC yaml-cpp)
++    find_package(Python3 3.12 REQUIRED COMPONENTS Development.Embed)
++    target_link_libraries(Analytical_Congestion_Aware PUBLIC yaml-cpp Python3::Python)
+ 
+     # Include directories
+     target_include_directories(Analytical_Congestion_Aware PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include/)

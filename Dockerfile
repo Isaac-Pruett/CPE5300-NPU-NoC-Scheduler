@@ -37,6 +37,22 @@ RUN git -C /opt/astra-sim apply --check /tmp/astra-arrivals.patch \
     && git -C /opt/astra-sim apply /tmp/astra-arrivals.patch \
     && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+arrivals-v1\\n')"
 
+# Embed the same Python scheduler implementations in compute and network queues.
+RUN apt-get update && apt-get install -y --no-install-recommends python3-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY patches/analytical-python-scheduler.patch /tmp/analytical-python-scheduler.patch
+RUN git -C /opt/astra-sim/extern/network_backend/analytical apply --check /tmp/analytical-python-scheduler.patch \
+    && git -C /opt/astra-sim/extern/network_backend/analytical apply /tmp/analytical-python-scheduler.patch \
+    && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+runtime-network-policy-v1\\n')"
+COPY patches/astra-transfer-phase.patch /tmp/astra-transfer-phase.patch
+RUN git -C /opt/astra-sim apply --check /tmp/astra-transfer-phase.patch \
+    && git -C /opt/astra-sim apply /tmp/astra-transfer-phase.patch \
+    && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+astra-transfer-phase-v1\\n')"
+COPY patches/astra-compute-policy.patch /tmp/astra-compute-policy.patch
+RUN git -C /opt/astra-sim apply --check /tmp/astra-compute-policy.patch \
+    && git -C /opt/astra-sim apply /tmp/astra-compute-policy.patch \
+    && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+runtime-compute-policy-v1\\n')"
+
 # Generate BOTH bindings with the container's protoc. No host protobuf ABI leaks.
 RUN cd /opt/astra-sim/extern/graph_frontend/chakra/schema/protobuf \
     && protoc --cpp_out=. --python_out=. et_def.proto \

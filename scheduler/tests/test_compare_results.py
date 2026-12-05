@@ -65,15 +65,80 @@ class ComparisonTests(unittest.TestCase):
 
     def test_run_label_uses_compute_policy(self):
         run = load_run(self.make_run("candidate", policy="sjf"))
-        self.assertEqual(run.label, "candidate (sjf)")
+        self.assertEqual(run.label, "candidate (compute=sjf, network=fifo)")
         run.summary.pop("scheduling_policy")
-        self.assertEqual(run.label, "candidate (unknown)")
+        self.assertEqual(run.label, "candidate (compute=unknown, network=fifo)")
+
+    def test_runtime_policy_axes_and_implementations_do_not_suppress_ratios(self):
+        baseline = load_run(self.make_run("baseline", policy="none"))
+        candidate = load_run(self.make_run("candidate", 50, "sjf"))
+        for run, network, mode, compute_impl, network_impl in (
+            (baseline, "fifo", "native", "native", "native"),
+            (candidate, "sjf", "runtime", "astra_ready_queue", "python"),
+        ):
+            metadata = {
+                "scheduling_policy": run.summary["scheduling_policy"],
+                "network_policy": network,
+                "compute_scheduling_mode": mode,
+                "compute_scheduler_implementation": compute_impl,
+                "network_scheduler_implementation": network_impl,
+            }
+            run.summary.update(metadata)
+            run.summary["parameters"].update(metadata)
+            run.events["parameters"] = {**metadata, "requests_num": 7}
+        warnings = comparison_warnings([baseline, candidate])
+        self.assertEqual(warnings, [])
+        self.assertIn("compute=sjf, network=sjf", candidate.label)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_report([baseline, candidate], warnings)
+        self.assertIn("2.000x", output.getvalue())
+        candidate.events["parameters"]["requests_num"] = 8
+        self.assertTrue(comparison_warnings([baseline, candidate]))
+
+    def test_unknown_policy_like_parameter_is_not_ignored(self):
+        baseline = load_run(self.make_run("baseline"))
+        candidate = load_run(self.make_run("candidate"))
+        candidate.summary["parameters"]["policy_workload_size"] = 123
+        self.assertTrue(comparison_warnings([baseline, candidate]))
 
     def test_compute_schedule_differences_are_expected(self):
         baseline = load_run(self.make_run("fifo"))
         candidate = load_run(self.make_run("sjf", 50, "sjf"))
         candidate.summary["parameters"]["compute_schedule"] = {"0": [1, 0]}
         self.assertEqual(comparison_warnings([baseline, candidate]), [])
+
+    def test_runtime_and_native_runs_omit_offline_order_section(self):
+        runs = [
+            load_run(self.make_run("runtime")),
+            load_run(self.make_run("native", policy="none")),
+        ]
+        runs[0].summary["parameters"].pop("compute_schedule")
+        runs[1].summary["parameters"]["compute_schedule"] = {}
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_report(runs, [])
+        report = output.getvalue()
+        self.assertNotIn("Offline compute orders", report)
+        self.assertNotIn("No recorded compute schedule", report)
+        self.assertIn("Per-rank simulated timing", report)
+        self.assertIn("1.000x", report)
+        self.assertIn("Exposed communication includes dependency waits", report)
+
+    def test_mixed_runs_show_only_archived_offline_orders(self):
+        archived = load_run(self.make_run("archived"))
+        runtime = load_run(self.make_run("runtime"))
+        runtime.summary["parameters"].pop("compute_schedule")
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_report([runtime, archived], [])
+        report = output.getvalue()
+        self.assertEqual(report.count("Offline compute orders"), 1)
+        offline_section = report.split("Offline compute orders", 1)[1]
+        self.assertIn(archived.label, offline_section)
+        self.assertIn("0:first", offline_section)
+        self.assertNotIn(runtime.label, offline_section)
+        self.assertNotIn("No recorded compute schedule", report)
 
     def test_long_compute_orders_are_previewed_without_modifying_saved_order(self):
         run = load_run(self.make_run("long"))
@@ -127,7 +192,10 @@ class ComparisonTests(unittest.TestCase):
                 self.assertNotIn("1.000x", expected)
             else:
                 self.assertIn("1.000x", expected)
-            for key in ("single_processor_metrics", "simulated_single_processor_metrics"):
+            for key in (
+                "single_processor_metrics",
+                "simulated_single_processor_metrics",
+            ):
                 with self.subTest(key=key, warnings=warnings):
                     for run in runs:
                         # Opaque legacy data must not be interpreted by the report.
@@ -180,7 +248,9 @@ class ComparisonTests(unittest.TestCase):
                     axis.bar.return_value, labels=["100", "50"], padding=3
                 )
                 if warned:
-                    self.assertIn("not verified comparable", figure.text.call_args.args[2])
+                    self.assertIn(
+                        "not verified comparable", figure.text.call_args.args[2]
+                    )
                 else:
                     figure.text.assert_not_called()
                 figure.tight_layout.assert_called_once_with(rect=(0, 0.05, 1, 1))
@@ -224,7 +294,8 @@ class ComparisonTests(unittest.TestCase):
         output = io.StringIO()
         with redirect_stdout(output):
             print_report([run], warnings)
-        self.assertIn("No recorded compute schedule", output.getvalue())
+        self.assertNotIn("Offline compute orders", output.getvalue())
+        self.assertNotIn("No recorded compute schedule", output.getvalue())
 
 
 if __name__ == "__main__":

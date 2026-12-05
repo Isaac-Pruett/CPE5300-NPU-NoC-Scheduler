@@ -91,7 +91,7 @@ of ranks as the workload (currently two).
 ```bash
 docker compose run --rm scheduler python -m astra.run \
   --workload prefill-decode-many --requests-num 7 \
-  --config-dir generic_8rank --policy none --timeout 30
+  --config-dir generic_8rank --policy sjf --network-policy fifo --timeout 30
 ```
 
 Each request has its own source rank and independent prefill/decode chain;
@@ -102,10 +102,18 @@ options are valid only for `prefill-decode-many`. The shared `--decode-tokens`,
 `--prefill-compute-us`, `--decode-compute-us`, `--prefill-bytes`, and
 `--decode-bytes` options also apply.
 
-`--policy none` is required to preserve independent chains and arrivals, which
-are unsupported by offline compute scheduling for network DAGs. ASTRA simulates
-communication using the selected analytical backend. This is a synthetic workload,
-not calibrated inference performance.
+Compute and network policies are independent: `--policy sjf` selects runtime
+compute-ready events; `--network-policy fifo` retains native network arbitration.
+Use `--policy none` for native compute scheduling. Runtime policies support
+independent chains and arrivals. **Rebuild first with `docker compose build`** to
+include the compute-ready-queue and analytical network-policy patches; a Python
+bind mount alone cannot update the simulator. This is a synthetic workload, not
+calibrated inference performance.
+
+`generic_8rank` is FullyConnected: different sources can reach the shared
+destination on distinct links. A shared destination alone does not guarantee
+shared-link contention or a network-policy speedup; verify overlapping transfers
+on the same modeled link before interpreting network-policy differences.
 
 The unchanged generator still labels event-trace workload metadata as
 `prefill_decode_pipeline`; the runner summary identifies `prefill-decode-many`.
@@ -227,38 +235,38 @@ config bytes are saved with each run. Existing comparisons check saved simulator
 config files, so comparisons between different hardware configurations suppress
 policy speedup ratios and report the differences.
 
-## Offline compute scheduling
+## Runtime compute and network scheduling
 
 The runner defaults to `--policy fifo`. Use `--policy sjf` for shortest-job-first
-or `--policy none` to preserve the original workload dependencies:
+or `--policy none` for native compute scheduling. All preserve workload dependencies:
 
 ```bash
 docker compose run --rm scheduler python -m astra.run --policy sjf
 ```
 
-`astra/run.py` wraps eligible compute events in `Task` objects and asks the selected
-Python scheduler for the next event. It adds rank-local compute dependencies before
-Chakra conversion, modeling one non-preemptive compute resource per rank. FIFO
-selects whole events in admission order, without time slicing. The input trace is
-not mutated.
+The patched ASTRA compute-ready queue selects arrived, dependency-ready compute
+events at runtime through the discovered Python scheduler. Compute events remain
+non-preemptive; the runner does not impose an offline compute order on the DAG.
+`--policy none` uses native compute scheduling instead.
 
-For single-rank compute-only traces, the planner uses one persistent dequeuing
-policy, admitting only arrived, dependency-ready jobs at completion decisions
-(and advancing to a release when idle). Execution is non-preemptive. This is an
-offline plan using known fixed durations, not live Python feedback from ASTRA.
-ASTRA separately enforces the declared releases.
+Both Python runtime adapters recreate the scheduler and candidate `Task` objects
+at each decision from the current ready/waiting snapshot. Scheduler state does
+not persist across decisions: this is not persistent aging, time slicing, or
+preemptive scheduling.
 
-Other network DAGs retain the existing symbolic adapter: it traverses dependencies
-and matched SEND-to-RECV edges and constructs a fresh policy per selection. It
-rejects nonzero arrivals and does not simulate network congestion. Communication
-tags must identify unique pairs, and blocked communication/dependency graphs are
-rejected. Communication events are not reordered or assigned priority by this policy.
+`--network-policy` independently selects analytical link-queue arbitration and
+defaults to `fifo` (native). Non-FIFO network policies require the congestion-aware
+backend; congestion-unaware supports only FIFO network arbitration. Both axes use
+names from `--list-policies`, but `none` is allowed only on the compute axis.
+This is analytical link scheduling, not a detailed NoC router model.
 
-The chosen policy is recorded in `summary.json` and the trace parameters; parameters
-also contain `compute_schedule`, listing compute event IDs in order for each rank.
-The existing sequential examples offer little policy choice; independent overlapping
-work is needed to demonstrate a difference. This does not implement preemption or
-router arbitration.
+The summary records `scheduling_policy`, `network_policy`,
+`compute_scheduler_implementation` (`astra_ready_queue` or `native`), and
+`network_scheduler_implementation` (`python` only for non-FIFO congestion-aware
+network scheduling, otherwise `native`). Trace parameters include
+`scheduling_policy` and `compute_scheduling_mode` (`runtime` or `native`).
+Use observed event timing, not legacy offline `compute_schedule`, for execution
+order. Independent overlapping work is needed to demonstrate policy differences.
 
 ### Add or discover a scheduler
 
@@ -293,11 +301,9 @@ module imports cause an actionable CLI error rather than silently hiding policie
 Discovery imports modules but does not instantiate policies; only trusted project
 code belongs in this package, and modules should avoid import-time side effects.
 
-The network-DAG adapter still constructs a fresh policy per selection; the
-single-rank compute planner retains one dequeuing policy. Neither discovery nor
-the arrival planner adds runtime congestion feedback or preemption. Existing Make demos
-explicitly compare FIFO/SJF; discovery makes new policies available through `--policy`.
-The batch runner below compares all discovered compute schedulers automatically.
+Discovery supplies both runtime policy axes; it does not add preemption.
+Existing Make demos explicitly compare FIFO/SJF. The batch runner below defaults
+to all discovered compute schedulers with FIFO network scheduling.
 
 ## Existing speculative-decoding simulation
 
@@ -351,7 +357,7 @@ ordering, and monotonicity.
 `Dockerfile` applies `patches/astra-event-timing.patch`. Instrumentation is opt-in
 via `ASTRA_EVENT_TIMING_DIR`; the runner sets it to the run output directory.
 Ready means first observed with arrival satisfied and dependencies free, including
-offline policy-added edges; start is dispatch, and end is the completion callback. The raw logs export actual
+any legacy offline policy-added edges; start is dispatch, and end is the completion callback. The raw logs export actual
 ticks and `clock_period_ns` from `CLOCK_PERIOD` (1 ns in the current pinned build).
 No timestamps are inferred from durations, policy order, or rank totals.
 
@@ -416,10 +422,10 @@ asserts lower SJF completion cycles with equal compute cycles per rank.
 
 ## Benchmark all discovered schedulers
 
-The batch runner applies every automatically discovered Python compute scheduler
-via `astra.run --policy <name>` to shared workload inputs, then compares completed
-runs. Only the compute scheduling policy varies; workload parameters and hardware
-configuration stay fixed. Direct invocation:
+The batch runner defaults to all discovered compute policies and FIFO network
+scheduling. Optional `--compute-policies NAME ...` and `--network-policies NAME ...`
+run their Cartesian product; workload parameters and hardware stay fixed.
+Direct invocation:
 
 ```bash
 docker compose run --rm scheduler python -m experiments.compare_schedulers \
@@ -438,15 +444,18 @@ make benchmark EXPERIMENT=h100
 
 | `h100` | `policy-demo` | `h100_sxm_pair` |
 
-FIFO runs first and is the comparison baseline when present; all other policies
+By default, FIFO runs first and is the baseline when present; all other policies
 run in alphabetical order. If FIFO is absent, the first alphabetical policy is
-the baseline. The batch never includes `none`. New discoverable policies are
-included automatically, unlike the fixed-policy demos above.
+the baseline. Explicit lists retain their order (duplicates run only once);
+`none` is opt-in on the compute axis only. New discoverable compute policies are
+included automatically by default.
 
 By default, each batch creates a new timestamped parent directory at
 `scheduler/results/raw/<stamp>-<experiment>-all-policies/`, containing per-policy
-run directories (each with `gantt.png`), a `batch.json` manifest, `comparison.png`,
-and a combined batch `gantt.png`. The manifest records the combined `gantt` path.
+run directories named `compute-<name>__network-<name>` (each with `gantt.png`),
+a `batch.json` manifest, `comparison.png`, and a combined batch `gantt.png`.
+The manifest records both policy lists, pair labels/paths, completed pairs,
+implementation metadata, and the combined `gantt` path.
 To select an explicit parent, supply a **new, nonexistent** path (relative to `scheduler/`
 inside the container):
 
@@ -458,10 +467,8 @@ Existing output parents are rejected; batches never overwrite earlier results.
 The batch stops at any failed or incomplete run and does not generate a partial
 comparison.
 
-Use `BENCHMARK_ARGS` to override the workload or configuration. The batch runner
-currently requires the congestion-aware backend and rejects congestion-unaware
-before outputs are created. Individual simulations still support both analytical
-backends; this batch restriction does not make `--policy` a network queue control.
+Use `BENCHMARK_ARGS` to override the workload or configuration. Unsupported
+non-FIFO network policies on congestion-unaware are rejected before output creation.
 
 ```bash
 make benchmark BENCHMARK_ARGS="--workload prefill-decode --config-dir h100_sxm_pair"
@@ -482,8 +489,21 @@ make benchmark EXPERIMENT=h100 BENCHMARK_ARGS="--workload prefill-decode -- --de
 That workload is still one sequential request, so increasing its length does not
 necessarily create different policy results.
 
+For a seven-request compute/network matrix (rebuild the patched simulator first):
+
+```bash
+docker compose build
+docker compose run --rm scheduler python -m experiments.compare_schedulers \
+  --workload prefill-decode-many --config-dir generic_8rank \
+  --compute-policies none fifo sjf --network-policies fifo sjf \
+  --output-dir results/raw/many-policy-matrix -- --requests-num 7
+```
+
+The `h100` experiment still defaults to `h100_sxm_pair`; seven requests require
+an explicit eight-rank configuration such as `generic_8rank`.
+
 Extra workload parameters are identical across all policies. The batch-managed
-options `--policy`, `--output-dir`, `--backend`, `--config-dir`, `--workload`,
+options `--policy`, `--network-policy`, `--output-dir`, `--backend`, `--config-dir`, `--workload`,
 `--timeout`, and listing flags cannot be forwarded after `--`; set supported batch
 overrides before the separator instead. All runs use the same saved hardware config
 snapshot under `_config/`, so source config edits during a batch do not change its
@@ -530,8 +550,10 @@ make compare COMPARE_OUTPUT=results/my_comparison.png
 make compare COMPARE_ARGS=--no-plot
 ```
 
-The comparison prints overall completion cycles, per-rank timing, and offline
-compute orders with event IDs and names. Open `scheduler/results/policy_comparison.png`
+The comparison prints overall completion cycles and per-rank timing. An offline
+compute-order section (event IDs and names) appears only for archived runs with a
+recorded `compute_schedule`; runtime/native-only comparisons omit it.
+Open `scheduler/results/policy_comparison.png`
 in Zed for the chart. Use `--no-plot` for tables only. Input paths can also point
 directly to `summary.json`; the script reads `events.json` beside each summary.
 
@@ -539,6 +561,9 @@ The first run is the speedup baseline. Overall completion is the maximum rank
 completion cycles, not their sum. Failed/incomplete runs and missing rank records
 are rejected. Differences in workload parameters, backend, simulator revision,
 rank count, or saved configurations produce warnings and suppress speedup ratios.
+Known policy metadata (including runtime/native mode and implementation labels)
+is excluded from workload-parameter checks in summaries and event traces, so varying
+either policy axis alone does not suppress ratios. Labels show both axes.
 These checks flag known confounders, not prove workload equivalence. Identical
 completion cycles are expected when the workload offers no scheduling choice.
 The comparison chart shows simulated completion cycles, not TTFT or host runtime.

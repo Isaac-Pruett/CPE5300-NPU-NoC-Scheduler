@@ -152,10 +152,7 @@ class ConfigurationTests(unittest.TestCase):
             ),
             (["--workload", "mixed-incast"], "invalid choice"),
             (["--workload", "incast-demo"], "invalid choice"),
-            (
-                ["--network-policy", "fifo"],
-                "unrecognized arguments: --network-policy",
-            ),
+            (["--network-policy", "none"], "invalid choice"),
             (["--jobs", "3"], "unrecognized arguments: --jobs"),
             (
                 ["--arrival-interval-us", "10"],

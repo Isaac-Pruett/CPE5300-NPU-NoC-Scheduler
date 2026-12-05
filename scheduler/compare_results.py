@@ -8,7 +8,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CONFIG_FILES = ("system.json", "network.yml", "remote_memory.json")
-SCHEDULING_FIELDS = {"compute_schedule", "scheduling_policy"}
+# Only policy controls/derived metadata may differ within a workload comparison.
+SCHEDULING_FIELDS = {
+    "compute_schedule",
+    "scheduling_policy",
+    "network_policy",
+    "compute_scheduling_mode",
+    "compute_scheduler_implementation",
+    "network_scheduler_implementation",
+}
 
 
 @dataclass
@@ -20,7 +28,8 @@ class Run:
     @property
     def label(self) -> str:
         policy = self.summary.get("scheduling_policy", "unknown")
-        return f"{self.directory.name} ({policy})"
+        network = self.summary.get("network_policy", "fifo")
+        return f"{self.directory.name} (compute={policy}, network={network})"
 
     @property
     def completion_cycles(self) -> int:
@@ -64,16 +73,17 @@ def comparison_warnings(runs: list[Run]) -> list[str]:
         elif any(value != values[0] for value in values[1:]):
             warnings.append(f"Runs differ in {field}.")
 
-    parameters = [
-        {
-            key: value
-            for key, value in run.summary.get("parameters", {}).items()
-            if key not in SCHEDULING_FIELDS
-        }
-        for run in runs
-    ]
-    if any(value != parameters[0] for value in parameters[1:]):
-        warnings.append("Runs differ in workload parameters.")
+    for source in ("summary", "events"):
+        parameters = [
+            {
+                key: value
+                for key, value in getattr(run, source).get("parameters", {}).items()
+                if key not in SCHEDULING_FIELDS
+            }
+            for run in runs
+        ]
+        if any(value != parameters[0] for value in parameters[1:]):
+            warnings.append(f"Runs differ in workload parameters ({source}).")
     if any(run.events["num_ranks"] != baseline.events["num_ranks"] for run in runs[1:]):
         warnings.append("Runs differ in rank count.")
     for name in CONFIG_FILES:
@@ -130,16 +140,15 @@ def print_report(runs: list[Run], warnings: list[str]) -> None:
     print_table(
         ["Run / policy", "Rank", "Total", "Compute", "Exposed communication"], rows
     )
-    print("\nOffline compute orders (not measured event start/completion times):")
-    for run in runs:
+    offline_runs = [
+        run for run in runs if run.summary.get("parameters", {}).get("compute_schedule")
+    ]
+    if offline_runs:
+        print("\nOffline compute orders (not measured event start/completion times):")
+    for run in offline_runs:
         print(f"\n{run.label}")
         by_id = {event["event_id"]: event for event in run.events["events"]}
-        schedule = run.summary.get("parameters", {}).get("compute_schedule")
-        if not schedule:
-            print(
-                "  No recorded compute schedule (e.g. --policy none); file order is not execution order."
-            )
-            continue
+        schedule = run.summary["parameters"]["compute_schedule"]
         for rank, ids in sorted(schedule.items(), key=lambda item: int(item[0])):
             names = [
                 f"{event_id}:{by_id.get(event_id, {}).get('name', '?')}"

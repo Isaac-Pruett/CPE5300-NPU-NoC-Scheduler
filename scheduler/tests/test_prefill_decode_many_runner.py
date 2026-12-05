@@ -114,13 +114,42 @@ class PrefillDecodeManyRunnerTests(unittest.TestCase):
         self.assertIn("workload requires 4", error)
         which.assert_not_called()
 
-    def test_compute_policies_are_rejected_before_generation(self):
-        for policy in ("fifo", "sjf"):
-            with self.subTest(policy=policy):
-                error, build, which, _ = self.invoke(["--policy", policy])
-                self.assertIn("requires --policy none", error)
-                build.assert_not_called()
-                which.assert_not_called()
+    def test_compute_and_network_policies_can_be_combined_without_offline_edges(self):
+        for policy in ("none", "fifo", "sjf", "app-layer-criticality"):
+            for network_policy in ("fifo", "sjf", "app-layer-criticality"):
+                with self.subTest(policy=policy, network_policy=network_policy):
+                    error, build, which, traces = self.invoke(
+                        [
+                            "--requests-num",
+                            "7",
+                            "--policy",
+                            policy,
+                            "--network-policy",
+                            network_policy,
+                        ]
+                    )
+                    self.assertIn("ASTRA-sim binary missing", error)
+                    build.assert_called_once()
+                    which.assert_called_once()
+                    self.assertNotIn("compute_schedule", traces[0].parameters)
+                    self.assertEqual(traces[0].parameters["scheduling_policy"], policy)
+                    self.assertEqual(
+                        traces[0].parameters["compute_scheduling_mode"],
+                        "native" if policy == "none" else "runtime",
+                    )
+
+    def test_non_fifo_network_policy_requires_contention_backend(self):
+        error, build, which, _ = self.invoke(
+            [
+                "--backend",
+                "congestion-unaware",
+                "--network-policy",
+                "sjf",
+            ]
+        )
+        self.assertIn("requires --backend congestion-aware", error)
+        build.assert_not_called()
+        which.assert_not_called()
 
     def test_request_options_are_rejected_on_other_workloads(self):
         for workload in ("prefill-decode", "speculative", "policy-demo"):

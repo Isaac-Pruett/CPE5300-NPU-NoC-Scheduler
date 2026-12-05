@@ -1,4 +1,4 @@
-"""Compare discovered Python compute schedulers on shared workload inputs."""
+"""Compare independent compute/network policy pairs on shared workload inputs."""
 
 from __future__ import annotations
 
@@ -21,12 +21,14 @@ EXPERIMENTS = {
 }
 WORKLOADS = (
     "prefill-decode",
+    "prefill-decode-many",
     "disaggregated-prefill-decode",
     "speculative",
     "policy-demo",
 )
 MANAGED_OPTIONS = {
     "--policy",
+    "--network-policy",
     "--output-dir",
     "--backend",
     "--config-dir",
@@ -48,12 +50,14 @@ def run_experiment(
     output_dir: Path | None = None,
     timeout: float = 120,
     runner_args: list[str] | None = None,
+    compute_policies: list[str] | None = None,
+    network_policies: list[str] | None = None,
 ) -> Path:
-    """Run all policies sequentially, failing before comparison if any run fails."""
+    """Run the Cartesian product, failing before comparison if any run fails."""
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite positive number")
-    if backend != "congestion-aware":
-        raise ValueError("policy comparison requires the congestion-aware backend")
+    if backend not in BINARIES:
+        raise ValueError(f"unknown backend: {backend}")
     extra = list(runner_args or [])
     for argument in extra:
         option = argument.split("=", 1)[0]
@@ -70,7 +74,31 @@ def run_experiment(
     policies = discover_schedulers()
     if not policies:
         raise ValueError("no schedulers discovered")
-    names = sorted(policies, key=lambda name: (name != "fifo", name))
+
+    def select(requested, allowed, axis):
+        names = list(dict.fromkeys(requested)) if requested is not None else None
+        if names is not None and (
+            not names or any(name not in allowed for name in names)
+        ):
+            raise ValueError(
+                f"invalid {axis} policies; choose from {', '.join(sorted(allowed))}"
+            )
+        return names
+
+    compute_names = select(compute_policies, {*policies, "none"}, "compute")
+    if compute_names is None:
+        compute_names = sorted(policies, key=lambda name: (name != "fifo", name))
+    network_names = select(network_policies, set(policies), "network")
+    if network_names is None:
+        network_names = ["fifo"]
+    if backend != "congestion-aware" and any(name != "fifo" for name in network_names):
+        raise ValueError(
+            "non-FIFO network policies require the congestion-aware backend"
+        )
+    pairs = [
+        (compute, network) for compute in compute_names for network in network_names
+    ]
+    names = [f"compute-{compute}__network-{network}" for compute, network in pairs]
 
     # Validate and snapshot metadata before creating any output directory.
     config = load_config(config_dir, backend=backend)
@@ -87,8 +115,15 @@ def run_experiment(
         "hardware": config.summary(),
         "runner_args": extra,
         "timeout_seconds": timeout,
+        "compute_policies": compute_names,
+        "network_policies": network_names,
         "policies": names,
+        "policy_pairs": [
+            {"label": name, "scheduling_policy": compute, "network_policy": network}
+            for name, (compute, network) in zip(names, pairs)
+        ],
         "completed_policies": [],
+        "run_metadata": {},
         "runs": {name: str(output / name) for name in names},
         "chart": str(output / "comparison.png"),
         "gantt": str(output / "gantt.png"),
@@ -109,7 +144,7 @@ def run_experiment(
         snapshot.mkdir(parents=True)
         config.write_to(snapshot)
         runs = []
-        for name in names:
+        for name, (compute, network) in zip(names, pairs):
             manifest["current_policy"] = name
             save_manifest()
             command = [
@@ -123,7 +158,9 @@ def run_experiment(
                 "--backend",
                 backend,
                 "--policy",
-                name,
+                compute,
+                "--network-policy",
+                network,
                 "--output-dir",
                 str(output / name),
                 "--timeout",
@@ -137,11 +174,27 @@ def run_experiment(
                     f"inspect {output / name}; no comparison chart generated"
                 )
             run = load_run(output / name)
-            if run.summary.get("scheduling_policy") != name:
+            if run.summary.get("scheduling_policy") != compute:
                 raise ValueError(
                     f"policy {name!r}: summary does not match requested compute scheduler"
                 )
+            if run.summary.get("network_policy") != network:
+                raise ValueError(
+                    f"policy {name!r}: summary does not match requested network scheduler"
+                )
             runs.append(run)
+            manifest["run_metadata"][name] = {
+                field: run.summary.get(field)
+                for field in (
+                    "scheduling_policy",
+                    "network_policy",
+                    "compute_scheduler_implementation",
+                    "network_scheduler_implementation",
+                )
+            }
+            manifest["run_metadata"][name]["compute_scheduling_mode"] = run.events.get(
+                "parameters", {}
+            ).get("compute_scheduling_mode")
             manifest["completed_policies"].append(name)
             save_manifest()
         warnings = comparison_warnings(runs)
@@ -173,6 +226,16 @@ def main() -> None:
     )
     parser.add_argument("--backend", choices=BINARIES, default="congestion-aware")
     parser.add_argument(
+        "--compute-policies",
+        nargs="+",
+        help="Compute policies (default: all discovered); none uses native compute",
+    )
+    parser.add_argument(
+        "--network-policies",
+        nargs="+",
+        help="Network policies (default: fifo); none is not a network policy",
+    )
+    parser.add_argument(
         "--output-dir", type=Path, help="New batch directory; default is timestamped"
     )
     parser.add_argument(
@@ -196,6 +259,8 @@ def main() -> None:
             output_dir=args.output_dir,
             timeout=args.timeout,
             runner_args=extra,
+            compute_policies=args.compute_policies,
+            network_policies=args.network_policies,
         )
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"Error: {exc}\n")

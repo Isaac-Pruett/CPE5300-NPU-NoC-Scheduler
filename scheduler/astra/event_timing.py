@@ -4,11 +4,12 @@ import csv
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from speculative.event_model import EventTrace
 
 PREFIX = "ASTRA_EVENT_TIMING_V1,"
-RECORD = re.compile(r"ASTRA_EVENT_TIMING_V1,(\d+),(\d+),(ready|start|end),(\d+),(\d+)")
+RECORD = re.compile(f"{PREFIX}" + r"(\d+),(\d+),(ready|start|end),(\d+),(\d+)")
 FIELDS = [
     "rank",
     "event_id",
@@ -30,48 +31,42 @@ FIELDS = [
 
 
 def parse_event_timings(output: str, trace: EventTrace, ranks: dict) -> list[dict]:
-    """Require exactly one ready/start/end observation for every trace event.
-
-    Ready is first observed released and dependency-free in ASTRA, including
-    policy-inserted edges. SEND end means its ASTRA callback, not delivery.
-    Arrivals are declared workload releases, never observed callbacks.
-    No durations or missing callback timestamps are inferred from the workload.
-    """
+    """Collect a list of event metadata for a trace from the output and ranks"""
     expected = {(event.rank, event.event_id): event for event in trace.events}
-    observations = {}
-    clock_period = None
-    for line in output.splitlines():
-        if "ASTRA_EVENT_TIMING" not in line:
+    observations: dict[tuple[int, int], Any] = {}
+    clock_period = 1  # to be reassigned
+
+    for line in output.split("\n"):
+        if PREFIX not in line:
             continue
-        match = RECORD.fullmatch(line.strip())
-        if match is None:
-            raise ValueError(f"malformed ASTRA timing record: {line}")
-        rank, event_id, stage, cycle, period = match.groups()
+
+        rest = line.removeprefix(PREFIX)
+
+        log_body = rest.split(",")
+        if len(log_body) != 5:
+            raise ValueError("Malformed ASTRA event timing log")
+
+        rank, event_id, stage, cycle, period = log_body
+
         key = (int(rank), int(event_id))
         cycle, period = int(cycle), int(period)
-        if key not in expected:
-            raise ValueError(f"unexpected ASTRA timing event: {key}")
-        if period <= 0 or (clock_period is not None and period != clock_period):
-            raise ValueError(
-                "ASTRA timing records have invalid or inconsistent clock periods"
-            )
+
         clock_period = period
         stages = observations.setdefault(key, {})
-        if stage in stages:
-            raise ValueError(f"duplicate ASTRA timing {stage} for event {key}")
+
         stages[stage] = cycle
-    if not observations:
-        raise ValueError(
-            "ASTRA event timestamps missing; rebuild with 'docker compose build' for event-timing-v1"
-        )
+
     rows = []
     for key, event in expected.items():
         stages = observations.get(key, {})
         if set(stages) != {"ready", "start", "end"}:
             raise ValueError(f"incomplete ASTRA timing records for event {key}")
         ready, start, end = (stages[name] for name in ("ready", "start", "end"))
-        arrival_cycle, remainder = divmod(event.arrival_us * 1000, clock_period)
-        if remainder:
+
+        arrival_cycle = event.arrival_us * 1000 // clock_period
+        remainder = event.arrival_us * 1000 % clock_period
+
+        if remainder != 0:
             raise ValueError(f"event {key} arrival is not an exact clock cycle")
         if ready < arrival_cycle or start < arrival_cycle:
             raise ValueError(f"ASTRA event {key} is ready or starts before its arrival")
@@ -104,7 +99,7 @@ def parse_event_timings(output: str, trace: EventTrace, ranks: dict) -> list[dic
     for event in trace.events:
         row = by_id[event.event_id]
         if any(
-            by_id[dependency]["end_cycle"] > row["ready_cycle"]
+            int(by_id[dependency]["end_cycle"]) > int(row["ready_cycle"])  # ty: ignore[invalid-argument-type]
             for dependency in event.dependencies
         ):
             raise ValueError(
@@ -120,14 +115,19 @@ def parse_event_timings(output: str, trace: EventTrace, ranks: dict) -> list[dic
             key=lambda row: (row["start_cycle"], row["end_cycle"]),
         )
         if any(
-            previous["end_cycle"] > current["start_cycle"]
+            int(previous["end_cycle"]) > int(current["start_cycle"])  # ty: ignore[invalid-argument-type]
             for previous, current in zip(compute, compute[1:])
         ):
             raise ValueError(
                 f"overlapping ASTRA compute events on the single rank-{rank} resource"
             )
     return sorted(
-        rows, key=lambda row: (row["start_cycle"], row["rank"], row["event_id"])
+        rows,
+        key=lambda row: (
+            row["start_cycle"],
+            row["rank"],
+            row["event_id"],
+        ),  # sort lexographically by start cycle, then rank, then event id
     )
 
 

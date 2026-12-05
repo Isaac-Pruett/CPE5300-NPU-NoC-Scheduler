@@ -1,0 +1,35 @@
+diff --git a/astra-sim/system/Common.hh b/astra-sim/system/Common.hh
+--- a/astra-sim/system/Common.hh
++++ b/astra-sim/system/Common.hh
+@@ -33,6 +33,7 @@
+     uint64_t reqCount;
+     uint32_t vnet;
+     uint32_t layerNum;
++    std::string phase;  // Original Chakra SEND phase; empty for non-workload traffic.
+ };
+ 
+ class MetaData {
+diff --git a/astra-sim/workload/Workload.cc b/astra-sim/workload/Workload.cc
+--- a/astra-sim/workload/Workload.cc
++++ b/astra-sim/workload/Workload.cc
+@@ -436,6 +436,7 @@
+     snd_req.srcRank = src;
+     snd_req.dstRank = dst;
+     snd_req.reqType = UINT8;
++    snd_req.phase = node->get_attr<std::string>("phase", "");
+     SendPacketEventHandlerData* sehd = new SendPacketEventHandlerData;
+     sehd->callable = this;
+     sehd->wlhd = new WorkloadLayerHandlerData;
+diff --git a/astra-sim/network_frontend/analytical/congestion_aware/CongestionAwareNetworkApi.cc b/astra-sim/network_frontend/analytical/congestion_aware/CongestionAwareNetworkApi.cc
+--- a/astra-sim/network_frontend/analytical/congestion_aware/CongestionAwareNetworkApi.cc
++++ b/astra-sim/network_frontend/analytical/congestion_aware/CongestionAwareNetworkApi.cc
+@@ -71,6 +71,9 @@
+         count, route, CongestionAwareNetworkApi::process_chunk_arrival,
+         arg_ptr);
+ 
++    // astra-transfer-phase-v1: metadata follows the actual transfer, not its tag.
++    if (request != nullptr) chunk->phase = request->phase;
++
+     // initiate transmission from src -> dst.
+     topology->send(std::move(chunk));
+ 

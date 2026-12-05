@@ -178,9 +178,15 @@ def main() -> None:
         "--policy",
         choices=["none", *policies],
         default="fifo",
-        help="Offline non-preemptive compute ordering per rank; none preserves the original graph",
+        help="Runtime non-preemptive compute selection per rank; none uses ASTRA's native order",
     )
 
+    parser.add_argument(
+        "--network-policy",
+        choices=list(policies),
+        default="fifo",
+        help="Independent link-queue policy; non-FIFO requires congestion-aware",
+    )
     parser.add_argument(
         "--list-policies",
         action="store_true",
@@ -248,6 +254,8 @@ def main() -> None:
 
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
+    if args.backend == "congestion-unaware" and args.network_policy != "fifo":
+        parser.error("non-FIFO --network-policy requires --backend congestion-aware")
 
     if args.workload != "disaggregated-prefill-decode" and (
         args.development_case
@@ -295,11 +303,6 @@ def main() -> None:
             "development" if args.development_case else "study"
         )
     elif args.workload == "prefill-decode-many":
-        if args.policy != "none":
-            parser.error(
-                "prefill-decode-many requires --policy none; offline compute scheduling "
-                "does not support network DAG arrivals and must preserve independent chains"
-            )
         try:
             trace = build_prefill_decode_many(
                 decode_tokens=args.decode_tokens,
@@ -329,9 +332,10 @@ def main() -> None:
             args.draft_compute_us,
             args.target_verify_us,
         )
-    if args.policy != "none":
-        trace = apply_schedule(trace, policies[args.policy])
     trace.parameters["scheduling_policy"] = args.policy
+    trace.parameters["compute_scheduling_mode"] = (
+        "runtime" if args.policy != "none" else "native"
+    )
     try:
         config = load_config(
             args.config_dir, num_ranks=trace.num_ranks, backend=args.backend
@@ -342,6 +346,19 @@ def main() -> None:
     if binary is None:
         parser.error(
             "ASTRA-sim binary missing. Run this command through docker compose."
+        )
+    required_capabilities = []
+    if args.policy != "none":
+        required_capabilities.append("runtime-compute-policy-v1")
+    if args.network_policy != "fifo":
+        required_capabilities.extend(
+            ["runtime-network-policy-v1", "astra-transfer-phase-v1"]
+        )
+    missing = [name for name in required_capabilities if name not in revision]
+    if missing:
+        parser.error(
+            f"ASTRA-sim is missing {', '.join(missing)}; "
+            "rebuild with 'docker compose build'"
         )
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     output_dir = (
@@ -369,6 +386,13 @@ def main() -> None:
         "timing_source": "synthetic",
         "parameters": trace.parameters,
         "scheduling_policy": args.policy,
+        "network_policy": args.network_policy,
+        "compute_scheduler_implementation": (
+            "astra_ready_queue" if args.policy != "none" else "native"
+        ),
+        "network_scheduler_implementation": (
+            "python" if args.network_policy != "fifo" else "native"
+        ),
         "hardware": config.summary(),
         "astra_sim_revision": revision,
         "command": command,
@@ -388,6 +412,10 @@ def main() -> None:
     try:
         environment = dict(os.environ)
         environment["ASTRA_EVENT_TIMING_DIR"] = str(output_dir)
+        environment["ASTRA_COMPUTE_POLICY"] = args.policy
+        environment["ASTRA_NETWORK_POLICY"] = args.network_policy
+        environment["ASTRA_SCHEDULER_PATH"] = str(Path(__file__).resolve().parents[1])
+        environment["ASTRA_POLICY_EVENTS"] = str(output_dir / "events.json")
 
         with log.open("w") as stream:
             result = subprocess.run(

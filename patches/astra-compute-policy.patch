@@ -1,0 +1,214 @@
+diff --git a/astra-sim/workload/Workload.hh b/astra-sim/workload/Workload.hh
+--- a/astra-sim/workload/Workload.hh
++++ b/astra-sim/workload/Workload.hh
+@@ -11,6 +11,9 @@
+ #include <string>
+ #include <unordered_map>
+ #include <unordered_set>
++#include <vector>
++
++struct _object;
+ 
+ #include "astra-sim/system/Callable.hh"
+ #include "astra-sim/system/CommunicatorGroup.hh"
+@@ -71,6 +74,11 @@
+     std::unordered_set<uint64_t> timing_ready_nodes;
+     std::ofstream event_timing_stream;
+     std::unordered_set<uint64_t> arrival_wakeups;
++    // Owned reference; Python is shared with the network embedding, never finalized.
++    _object* compute_selector = nullptr;
++    std::unordered_map<uint64_t, uint64_t> compute_ready_ticks;
++    void initialize_compute_policy();
++    uint64_t choose_compute(const std::vector<uint64_t>& candidates);
+     // From the ET node, find out the corresponding communicator group, and
+     // return the pointer. If no communicator group is specified for this ET
+     // node, return nullptr.
+diff --git a/astra-sim/workload/Workload.cc b/astra-sim/workload/Workload.cc
+--- a/astra-sim/workload/Workload.cc
++++ b/astra-sim/workload/Workload.cc
+@@ -3,6 +3,8 @@
+ LICENSE file in the root directory of this source tree.
+ *******************************************************************************/
+ 
++#include <Python.h>
++#include <algorithm>
+ #include "astra-sim/workload/Workload.hh"
+ 
+ #include "astra-sim/common/Logging.hh"
+@@ -54,9 +56,11 @@
+     initialize_comm_groups(comm_group_filename);
+     this->stats = new Statistics(this);
+     this->is_finished = false;
++    initialize_compute_policy();
+ }
+ 
+ Workload::~Workload() {
++    Py_XDECREF(compute_selector);
+     for (auto comm_group : comm_groups) {
+         delete comm_group.second;
+     }
+@@ -149,6 +153,88 @@
+     event_timing_stream << "ASTRA_EVENT_TIMING_V1," << sys->id << "," << node_id
+                         << "," << stage << "," << Sys::boostedTick() << ","
+                         << CLOCK_PERIOD << std::endl;
++}
++
++// runtime-compute-policy-v1: single-threaded simulation, shared Python interpreter.
++namespace {
++[[noreturn]] void compute_policy_error(const char* context) {
++    if (PyErr_Occurred()) {
++        PyErr_Print();
++    }
++    throw std::runtime_error(std::string("ASTRA runtime compute policy: ") + context);
++}
++}
++
++void Workload::initialize_compute_policy() {
++    const char* policy = getenv("ASTRA_COMPUTE_POLICY");
++    if (policy == nullptr || std::string(policy) == "none") {
++        return;
++    }
++    const char* path = getenv("ASTRA_SCHEDULER_PATH");
++    const char* events = getenv("ASTRA_POLICY_EVENTS");
++    if (path == nullptr || *path == '\0' || events == nullptr || *events == '\0') {
++        throw std::runtime_error("ASTRA runtime compute policy requires "
++                                 "ASTRA_SCHEDULER_PATH and ASTRA_POLICY_EVENTS");
++    }
++    if (!Py_IsInitialized()) {
++        Py_Initialize();
++    }
++    PyObject* search_path = PyUnicode_FromString(path);
++    if (search_path == nullptr) {
++        compute_policy_error("invalid scheduler path");
++    }
++    int inserted = PyList_Insert(PySys_GetObject("path"), 0, search_path);
++    Py_DECREF(search_path);
++    if (inserted < 0) {
++        compute_policy_error("cannot add scheduler path");
++    }
++    PyObject* module = PyImport_ImportModule("astra.compute_policy");
++    if (module == nullptr) {
++        compute_policy_error("cannot import astra.compute_policy");
++    }
++    PyObject* factory = PyObject_GetAttrString(module, "create_selector");
++    Py_DECREF(module);
++    if (factory == nullptr) {
++        compute_policy_error("missing create_selector");
++    }
++    compute_selector = PyObject_CallFunction(factory, "ssi", policy, events, sys->id);
++    Py_DECREF(factory);
++    if (compute_selector == nullptr) {
++        compute_policy_error("create_selector failed");
++    }
++}
++
++uint64_t Workload::choose_compute(const std::vector<uint64_t>& candidates) {
++    PyObject* ids = PyList_New(candidates.size());
++    if (ids == nullptr) {
++        compute_policy_error("cannot allocate candidate list");
++    }
++    for (size_t i = 0; i < candidates.size(); ++i) {
++        PyObject* id = PyLong_FromUnsignedLongLong(candidates[i]);
++        if (id == nullptr) {
++            Py_DECREF(ids);
++            compute_policy_error("cannot allocate candidate ID");
++        }
++        PyList_SET_ITEM(ids, i, id);
++    }
++    PyObject* result = PyObject_CallMethod(compute_selector, "choose", "O", ids);
++    Py_DECREF(ids);
++    if (result == nullptr) {
++        compute_policy_error("choose failed");
++    }
++    if (!PyLong_CheckExact(result)) {
++        Py_DECREF(result);
++        compute_policy_error("choose must return an integer event ID, not an index");
++    }
++    const auto selected = PyLong_AsUnsignedLongLong(result);
++    Py_DECREF(result);
++    if (PyErr_Occurred()) {
++        compute_policy_error("invalid selected event ID");
++    }
++    if (std::find(candidates.begin(), candidates.end(), selected) == candidates.end()) {
++        compute_policy_error("selected event is not an actual-ready candidate");
++    }
++    return selected;
+ }
+ 
+ void Workload::issue_dep_free_nodes() {
+@@ -159,6 +245,7 @@
+     for (const auto node_id : dependancy_free_nodes) {
+         dependancy_free_nodes_set.insert(node_id);
+     }
++    std::vector<uint64_t> ready_compute;
+     for (const auto node_id : dependancy_free_nodes_set) {
+         std::shared_ptr<ETFeederNode> node = et_feeder->lookupNode(node_id);
+         const auto arrival_tick = node->get_attr<uint64_t>("arrival_us", 0) * 1000 / CLOCK_PERIOD;
+@@ -173,9 +260,50 @@
+             timing_ready_nodes.insert(node_id).second) {
+             record_event_timing("ready", node_id);
+         }
+-        if (hw_resource->is_available(node)) {
+-            issue(node);
+-        }
++        if (compute_selector == nullptr) {
++            if (hw_resource->is_available(node)) {
++                issue(node);
++            }
++        } else if (node->type() == ChakraNodeType::COMP_NODE) {
++            compute_ready_ticks.emplace(node_id, now);
++            ready_compute.push_back(node_id);
++        }
++    }
++    if (compute_selector == nullptr) {
++        return;
++    }
++    // Keep the original traversal and communication resource behavior. At each
++    // compute slot replace only the compute candidate, never a send/recv node.
++    std::unordered_set<uint64_t> issued_compute;
++    for (const auto node_id : dependancy_free_nodes_set) {
++        auto node = et_feeder->lookupNode(node_id);
++        if (node->get_attr<uint64_t>("arrival_us", 0) * 1000 / CLOCK_PERIOD > Sys::boostedTick() ||
++            issued_compute.count(node_id) != 0 || !hw_resource->is_available(node)) {
++            continue;
++        }
++        if (compute_selector != nullptr && node->type() == ChakraNodeType::COMP_NODE) {
++            std::vector<uint64_t> candidates;
++            for (auto id : ready_compute) {
++                auto candidate = et_feeder->lookupNode(id);
++                // CPU and GPU compute are distinct existing hardware resources.
++                if (issued_compute.count(id) == 0 &&
++                    candidate->is_cpu_op() == node->is_cpu_op() &&
++                    hw_resource->is_available(candidate)) {
++                    candidates.push_back(id);
++                }
++            }
++            std::sort(candidates.begin(), candidates.end(), [this](uint64_t a, uint64_t b) {
++                if (compute_ready_ticks.at(a) != compute_ready_ticks.at(b)) {
++                    return compute_ready_ticks.at(a) < compute_ready_ticks.at(b);
++                }
++                return a < b;
++            });
++            const auto selected = choose_compute(candidates);
++            node = et_feeder->lookupNode(selected);
++            issued_compute.insert(selected);
++            compute_ready_ticks.erase(selected);
++        }
++        issue(node);
+     }
+ }
+ 
+diff --git a/build/astra_analytical/CMakeLists.txt b/build/astra_analytical/CMakeLists.txt
+--- a/build/astra_analytical/CMakeLists.txt
++++ b/build/astra_analytical/CMakeLists.txt
+@@ -24,6 +24,10 @@
+ # Compile AstraSim library
+ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../ AstraSim)
+ 
++# Shared embedded interpreter for runtime compute (and network) policy hooks.
++find_package(Python3 3.12 REQUIRED COMPONENTS Development.Embed)
++target_link_libraries(AstraSim PUBLIC Python3::Python)
++
+ # build appropriate analytical network backend as library
+ set(NETWORK_BACKEND_BUILD_AS_LIBRARY ON)
+ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../extern/network_backend/analytical/ Analytical)
