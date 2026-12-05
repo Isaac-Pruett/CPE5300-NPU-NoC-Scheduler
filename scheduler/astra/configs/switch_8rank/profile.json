@@ -1,0 +1,13 @@
+{
+  "description": "Synthetic eight-rank shared switch: 50 GB/s per direction and 500 ns per link, two-hop routes, fixed trace compute durations. Not vendor calibrated.",
+  "status": "synthetic",
+  "sources": [],
+  "assumptions": [
+    "All timing and bandwidth values are synthetic inputs, not hardware measurements.",
+    "Each endpoint connects bidirectionally to one switch. A transfer traverses source-to-switch and switch-to-destination links.",
+    "Transfers to the same destination share its output link; the runtime network policy selects among waiting chunks when that link becomes free.",
+    "Per-link bandwidth and latency match generic_8rank, but path length, total link count, and aggregate fabric capacity differ. This is not an equal-cost fabric comparison.",
+    "The analytical backend models nonpreemptive transfer chunks and link queues, not packet-level finite buffers, flow control, or switch crossbar limits.",
+    "system.json and remote_memory.json are identical to generic_8rank. Compute remains trace-driven with roofline disabled; no remote memory expansion is modeled."
+  ]
+}

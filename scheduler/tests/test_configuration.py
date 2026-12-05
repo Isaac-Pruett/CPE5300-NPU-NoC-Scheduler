@@ -70,12 +70,33 @@ class ConfigurationTests(unittest.TestCase):
                     expected_ranks = {
                         "jetson_orin_nano": 1,
                         "generic_8rank": 8,
+                        "switch_8rank": 8,
                     }.get(name, 2)
                     config = load_config(
                         name, num_ranks=expected_ranks, backend=backend
                     )
                     self.assertEqual(config.directory, CONFIG_ROOT / name)
                     self.assertTrue(config.description)
+
+    def test_switch_8rank_changes_fabric_but_keeps_baseline_link_and_compute_settings(
+        self,
+    ):
+        for backend in BINARIES:
+            with self.subTest(backend=backend):
+                switch = load_config("switch_8rank", num_ranks=8, backend=backend)
+                baseline = load_config("generic_8rank", num_ranks=8, backend=backend)
+                files = dict(switch.files)
+                original = dict(baseline.files)
+                network = yaml.safe_load(files["network.yml"])
+                self.assertEqual(network["topology"], ["Switch"])
+                baseline_network = yaml.safe_load(original["network.yml"])
+                for field in ("npus_count", "bandwidth", "latency"):
+                    self.assertEqual(network[field], baseline_network[field])
+                for filename in ("system.json", "remote_memory.json"):
+                    self.assertEqual(files[filename], original[filename])
+                self.assertEqual(
+                    json.loads(files["profile.json"])["status"], "synthetic"
+                )
 
     def test_generic_8rank_matches_planned_workload_and_fixed_compute(self):
         for backend in BINARIES:

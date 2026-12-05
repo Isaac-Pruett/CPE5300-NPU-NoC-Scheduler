@@ -1,0 +1,8 @@
+# Eight endpoints connected through one synthetic switch.
+# Transfers to the same endpoint share a switch-to-endpoint output link.
+# Same per-link bandwidth and latency as generic_8rank; each route has two hops.
+# Models link queues, not finite packet buffers or a calibrated switch crossbar.
+topology: [Switch]
+npus_count: [8]
+bandwidth: [50.0] # GB/s per direction
+latency: [500.0] # ns per link

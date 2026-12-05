@@ -115,6 +115,12 @@ destination on distinct links. A shared destination alone does not guarantee
 shared-link contention or a network-policy speedup; verify overlapping transfers
 on the same modeled link before interpreting network-policy differences.
 
+Use `--config-dir switch_8rank` to put the eight endpoints behind one shared
+switch. Transfers to rank 7 then share its switch-to-endpoint output link.
+Per-link bandwidth (50 GB/s) and latency (500 ns) match `generic_8rank`, but each
+route has two hops and the fabrics have different total capacity. This models
+chunk-level link queues, not finite packet buffers or switch crossbar limits.
+
 The unchanged generator still labels event-trace workload metadata as
 `prefill_decode_pipeline`; the runner summary identifies `prefill-decode-many`.
 Its standalone CLI defaults (10 requests, 50000 us interval) differ from the
@@ -148,6 +154,7 @@ docker compose run --rm scheduler python -m astra.run --list-configs
 | Preset                  | Modeled endpoints                                               | Link GB/s per direction | Link latency (ns) |
 | ----------------------- | --------------------------------------------------------------- | ----------------------: | ----------------: |
 | `generic_8rank`         | Eight synthetic endpoints, TP4 prefill and TP4 decode           |                      50 |               500 |
+| `switch_8rank`          | Eight synthetic endpoints through one shared switch             |                      50 |               500 |
 | `two_rank` (default)    | Generic baseline pair                                           |                      50 |               500 |
 | `h100_sxm_pair`         | H100 SXM-inspired pair                                          |                     450 |               500 |
 | `tpu_v3_pair`           | TPU v3-inspired pair                                            |                      50 |               500 |
@@ -156,8 +163,8 @@ docker compose run --rm scheduler python -m astra.run --list-configs
 | `jalapeno_experimental` | Experimental OpenAI/Broadcom Jalapeño-inspired pair             |                      50 |               500 |
 
 These are **idealized experiments**, not calibrated hardware models. All presets
-except `generic_8rank` and Jetson have two endpoints; those have eight and one,
-respectively. They use `FullyConnected` and
+except the eight-rank presets and singleton Jetson have two endpoints.
+`switch_8rank` uses `Switch`; the baseline presets use `FullyConnected` and
 work with both analytical backends after applying the bundled singleton patch. The H100 preset
 assumes an ideal 450 GB/s per direction to one peer, half the advertised
 [900 GB/s aggregate NVLink bandwidth](https://www.nvidia.com/en-eu/data-center/h100/).
