@@ -18,6 +18,7 @@ full analysis is in [INFERENCE_STUDY.md](INFERENCE_STUDY.md).
 
 | Document | Purpose |
 | --- | --- |
+| [Your part](YOUR_PART.md) | What is built vs. what you program, understand, and write yourself |
 | [Results](RESULTS.md) | Summary of the measured outcome and how to reproduce |
 | [Inference study](INFERENCE_STUDY.md) | Full hypotheses, sweep tables, figures, interpretation |
 | [Compute model](COMPUTE_MODEL.md) | Roofline estimation of per-layer compute time |

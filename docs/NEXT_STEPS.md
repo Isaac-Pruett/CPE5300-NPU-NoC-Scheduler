@@ -17,6 +17,13 @@ study to stand.
 - **Packet-level congestion.** The analytical backend models the Switch as a
   routing hop, not a congesting buffer. A packet-level backend (ns-3) would make
   topology and contention results reflect real queueing.
+- **Multi-dimensional hierarchical topologies.** The pinned analytical
+  congestion-aware backend supports only one-dimensional topologies (it rejects
+  2-D configs with `only support 1-dim topology`). ASTRA-sim represents real
+  systems as hierarchies on its multi-dimensional backends (DGX-2 as
+  `Switch_Switch`, a Cloud TPU pod as a `Ring_Ring` torus). Reproducing a fast
+  intra-worker / slow inter-worker hierarchy, or a faithful per-vendor fabric,
+  requires a multi-dimensional backend.
 
 ## Scope
 

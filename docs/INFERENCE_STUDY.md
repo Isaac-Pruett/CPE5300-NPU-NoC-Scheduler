@@ -8,6 +8,7 @@ at a time:
 2. **Network latency** (per-link delay)
 3. **Network topology** (how the chips are connected)
 4. **HBM bandwidth** (the accelerator memory system, via a roofline model)
+5. **Prompt Length** (how can the user reshape there prompt for better or worse performance)
 
 Everything not under test is held constant: the workload (80 layers, batch 4,
 1024 prompt tokens, 16 output tokens), TP4 prefill on ranks 0-3, TP4 decode on
@@ -37,6 +38,8 @@ docker compose run --rm scheduler python -m experiments.plot_option_d
   fewer hops.
 - **H4 (compute):** Prefill is compute-bound and insensitive to HBM bandwidth;
   decode is memory-bound and scales inversely with HBM bandwidth.
+- **H5 (prompt-length)** Leads to a larger KV-cache model since the input tokens are now greater
+
 
 ## Experiment 1: network bandwidth
 
@@ -97,6 +100,20 @@ Switch funnels traffic through one device. H3 is supported in this model. Note t
 analytical backend represents the Switch as a routing hop rather than a fully
 congesting shared buffer, so this is a path-length/structure comparison, not a
 packet-level congestion study.
+
+**Relation to real interconnects (one-dimensional approximation).** These three
+single-dimension fabrics loosely correspond to real scale-up fabric families:
+switched fabrics such as NVIDIA NVLink/NVSwitch and AMD UALink resemble the
+`Switch` case, while a mesh/torus fabric such as Google TPU ICI resembles the
+`Ring` case. This is an approximation: our pinned analytical congestion-aware
+backend supports only one-dimensional topologies (it rejects multi-dimensional
+configurations with `only support 1-dim topology`). The ASTRA-sim project does
+represent real systems as multi-dimensional hierarchies on its other backends (for
+example DGX-2 as a two-dimensional `Switch_Switch` network and a Cloud TPU pod as a
+two-dimensional `Ring_Ring` torus); reproducing that hierarchical structure would
+require a multi-dimensional backend and is left as future work. We therefore treat
+the topology result as a single-dimension structural comparison, not a faithful
+model of any vendor's physical fabric.
 
 ## Experiment 4: compute/memory (roofline)
 

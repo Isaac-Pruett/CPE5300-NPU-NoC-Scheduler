@@ -37,6 +37,7 @@ Results, config snapshots, event timing, and summaries are written under
 ## Start here
 
 - [Documentation overview](docs/readme.md)
+- [What you build vs. what is done](docs/YOUR_PART.md)
 - [Results and reproduction](docs/RESULTS.md)
 - [Compute model (roofline)](docs/COMPUTE_MODEL.md)
 - [Prior work and justification](docs/PRIOR_WORK.md)
