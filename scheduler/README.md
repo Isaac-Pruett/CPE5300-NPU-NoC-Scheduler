@@ -530,6 +530,36 @@ docker compose run --rm scheduler python -m experiments.compare_schedulers --exp
 Compose bind-mounts the source, so Python-only source changes require no image
 rebuild.
 
+## Request latency exploration
+
+Run 12 synthetic shared-switch scenarios with compute fixed to FIFO and network
+policies FIFO, SJF, and application-layer criticality (36 simulations):
+
+```bash
+docker compose run --rm scheduler python -m experiments.request_latency
+# Reproduce just the equal-activation-size, closely spaced arrival case:
+docker compose run --rm scheduler python -m experiments.request_latency \
+  --cases equal-size-interval-50
+```
+
+All cases use seven requests and four decode steps. Cases vary activation sizes,
+arrival spacing, and fixed compute budgets; policies within a case use identical
+inputs. All selected cases are retained, including ties and regressions. A new
+timestamped directory contains `study.json`, `summary.csv`, `requests.csv`,
+`latency_comparison.png`, and individual runs with `request_metrics.json`.
+
+Request flow time is release to the final decode feedback receipt at its source.
+Prefill-feedback latency is release to prefill feedback receipt; it is a synthetic
+milestone, **not measured model TTFT**. Decode span is prefill feedback receipt to
+final decode feedback receipt, including intervening compute, network service,
+and waits. These metrics use callbacks, not inferred link-queue waiting times.
+
+Compare mean and worst request flow, prefill feedback, decode span, and makespan
+together: prioritizing decode can improve the average while delaying prefill or
+the slowest request. Seven deterministic requests do not establish a population
+p99 or statistical significance. Treat this as an exploratory mechanism study,
+not hardware-calibrated inference performance or a universal policy ranking.
+
 ## Compare policy results
 
 After completing two runs (each output directory must be new):
