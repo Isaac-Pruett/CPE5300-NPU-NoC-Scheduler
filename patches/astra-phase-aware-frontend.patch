@@ -1,0 +1,19 @@
+diff --git a/astra-sim/network_frontend/analytical/congestion_aware/CongestionAwareNetworkApi.cc b/astra-sim/network_frontend/analytical/congestion_aware/CongestionAwareNetworkApi.cc
+index b8303ce..eeabe0c 100644
+--- a/astra-sim/network_frontend/analytical/congestion_aware/CongestionAwareNetworkApi.cc
++++ b/astra-sim/network_frontend/analytical/congestion_aware/CongestionAwareNetworkApi.cc
+@@ -67,9 +67,13 @@ int CongestionAwareNetworkApi::sim_send(void* const buffer,
+     auto arg = std::make_unique<decltype(chunk_arrival_arg)>(chunk_arrival_arg);
+     const auto arg_ptr = static_cast<void*>(arg.release());
+     const auto route = topology->route(src, dst);
++    // Phase-aware priority: the trace encodes decode-class transfers with tags
++    // at or above kDecodePriorityTagBase. Higher priority value = served first.
++    static constexpr int kDecodePriorityTagBase = 1000000;
++    const int chunk_priority = (tag >= kDecodePriorityTagBase) ? 1 : 0;
+     auto chunk = std::make_unique<Chunk>(
+         count, route, CongestionAwareNetworkApi::process_chunk_arrival,
+-        arg_ptr);
++        arg_ptr, chunk_priority);
+ 
+     // initiate transmission from src -> dst.
+     topology->send(std::move(chunk));

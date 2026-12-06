@@ -67,11 +67,22 @@ class ConfigurationTests(unittest.TestCase):
         for name in names:
             for backend in BINARIES:
                 with self.subTest(name=name, backend=backend):
-                    expected_ranks = {
-                        "jetson_orin_nano": 1,
-                        "generic_8rank": 8,
-                        "switch_8rank": 8,
-                    }.get(name, 2)
+                    if name == "jetson_orin_nano":
+                        expected_ranks = 1
+                    elif (
+                        name.startswith("generic_8rank")
+                        or name.startswith("switch")
+                        or name.startswith("sw_bw_")
+                        or name.startswith("net_bw_")
+                        or name.startswith("net_lat_")
+                        or name.startswith("topo_")
+                        or name.endswith("_scaleup")
+                        or name == "jalapeno_synth"
+                    ):
+                        # Eight-rank disaggregated/phase-aware study fabrics.
+                        expected_ranks = 8
+                    else:
+                        expected_ranks = 2
                     config = load_config(
                         name, num_ranks=expected_ranks, backend=backend
                     )

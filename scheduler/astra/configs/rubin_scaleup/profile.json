@@ -1,0 +1,5 @@
+{
+  "description": "NVIDIA Rubin NVLink 6: 3.6 TB/s bidirectional per GPU -> 1800 GB/s per direction. Source: nvidia.com NVLink page / developer blog. Specification-derived bandwidth scenario on a FullyConnected fabric; not a calibrated Rubin model.",
+  "status": "specification-derived",
+  "bandwidth_gbps_per_direction": 1800.0
+}

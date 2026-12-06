@@ -1,0 +1,125 @@
+diff --git a/congestion_aware/network/Chunk.cpp b/congestion_aware/network/Chunk.cpp
+index 2e4aadd..6984a16 100644
+--- a/congestion_aware/network/Chunk.cpp
++++ b/congestion_aware/network/Chunk.cpp
+@@ -30,11 +30,13 @@ void Chunk::chunk_arrived_next_device(void* const chunk_ptr) noexcept {
+     }
+ }
+ 
+-Chunk::Chunk(const ChunkSize chunk_size, Route route, const Callback callback, const CallbackArg callback_arg) noexcept
++Chunk::Chunk(const ChunkSize chunk_size, Route route, const Callback callback, const CallbackArg callback_arg,
++             const int priority) noexcept
+     : chunk_size(chunk_size),
+       route(std::move(route)),
+       callback(callback),
+-      callback_arg(callback_arg) {
++      callback_arg(callback_arg),
++      priority(priority) {
+     assert(chunk_size > 0);
+     assert(!this->route.empty());
+     assert(callback != nullptr);
+@@ -73,6 +75,10 @@ bool Chunk::arrived_dest() const noexcept {
+     return route.size() == 1;
+ }
+ 
++int Chunk::get_priority() const noexcept {
++    return priority;
++}
++
+ ChunkSize Chunk::get_size() const noexcept {
+     assert(chunk_size > 0);
+ 
+diff --git a/congestion_aware/network/Link.cpp b/congestion_aware/network/Link.cpp
+index 6149a0b..903dbf0 100644
+--- a/congestion_aware/network/Link.cpp
++++ b/congestion_aware/network/Link.cpp
+@@ -41,7 +41,8 @@ Link::Link(const Bandwidth bandwidth, const Latency latency) noexcept
+     : bandwidth(bandwidth),
+       latency(latency),
+       pending_chunks(),
+-      busy(false) {
++      busy(false),
++      consecutive_high_priority(0) {
+     assert(bandwidth > 0);
+     assert(latency >= 0);
+ 
+@@ -65,9 +66,32 @@ void Link::process_pending_transmission() noexcept {
+     // pending chunk should exist
+     assert(pending_chunk_exists());
+ 
+-    // get chunk to process
+-    auto chunk = std::move(pending_chunks.front());
+-    pending_chunks.pop_front();
++    // Phase-aware arbitration: pick the highest-priority waiting chunk, with
++    // aging so lower-priority (bulk) chunks cannot starve. After kAgingLimit
++    // consecutive high-priority services while a lower-priority chunk waited,
++    // serve the oldest lowest-priority waiting chunk instead.
++    auto best = pending_chunks.begin();
++    auto lowest = pending_chunks.begin();
++    for (auto it = pending_chunks.begin(); it != pending_chunks.end(); ++it) {
++        if ((*it)->get_priority() > (*best)->get_priority()) {
++            best = it;
++        }
++        if ((*it)->get_priority() < (*lowest)->get_priority()) {
++            lowest = it;
++        }
++    }
++    const bool high_waiting = (*best)->get_priority() > (*lowest)->get_priority();
++    auto chosen = best;
++    if (high_waiting && consecutive_high_priority >= kAgingLimit) {
++        chosen = lowest;
++        consecutive_high_priority = 0;
++    } else if (high_waiting) {
++        consecutive_high_priority += 1;
++    } else {
++        consecutive_high_priority = 0;
++    }
++    auto chunk = std::move(*chosen);
++    pending_chunks.erase(chosen);
+ 
+     // service this chunk
+     schedule_chunk_transmission(std::move(chunk));
+diff --git a/include/astra-network-analytical/congestion_aware/Chunk.h b/include/astra-network-analytical/congestion_aware/Chunk.h
+index d5c988a..2913ef3 100644
+--- a/include/astra-network-analytical/congestion_aware/Chunk.h
++++ b/include/astra-network-analytical/congestion_aware/Chunk.h
+@@ -36,7 +36,14 @@ class Chunk {
+      * @param callback: callback to be invoked when the chunk arrives destination
+      * @param callback_arg: argument of the callback
+      */
+-    Chunk(ChunkSize chunk_size, Route route, Callback callback, CallbackArg callback_arg) noexcept;
++    Chunk(ChunkSize chunk_size, Route route, Callback callback, CallbackArg callback_arg,
++          int priority = 0) noexcept;
++
++    /**
++     * Get the phase-aware scheduling priority of this chunk.
++     * Higher value means higher priority (decode traffic).
++     */
++    [[nodiscard]] int get_priority() const noexcept;
+ 
+     /**
+      * Get the current sitting device of the chunk
+@@ -94,6 +101,8 @@ class Chunk {
+ 
+     /// argument of the callback
+     CallbackArg callback_arg;
++    /// phase-aware scheduling priority (higher = served first)
++    int priority;
+ };
+ 
+ }  // namespace NetworkAnalyticalCongestionAware
+diff --git a/include/astra-network-analytical/congestion_aware/Link.h b/include/astra-network-analytical/congestion_aware/Link.h
+index 4041e33..f3d7ced 100644
+--- a/include/astra-network-analytical/congestion_aware/Link.h
++++ b/include/astra-network-analytical/congestion_aware/Link.h
+@@ -93,6 +93,10 @@ class Link {
+ 
+     /// flag to indicate if the link is busy
+     bool busy;
++    /// consecutive high-priority (decode) services while bulk waited; drives aging
++    int consecutive_high_priority;
++    /// after this many consecutive high-priority services, promote a waiting low one
++    static constexpr int kAgingLimit = 4;
+ 
+     /**
+      * Compute the serialization delay of a chunk on the link.

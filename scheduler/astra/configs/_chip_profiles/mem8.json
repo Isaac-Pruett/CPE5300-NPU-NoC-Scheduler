@@ -1,0 +1,8 @@
+{
+  "name": "chip_mem8",
+  "peak_flops_per_s": 1000000000000000.0,
+  "hbm_bytes_per_s": 8000000000000.0,
+  "mfu": 0.5,
+  "hbm_eff": 0.75,
+  "note": "synthetic compute/memory sweep point"
+}

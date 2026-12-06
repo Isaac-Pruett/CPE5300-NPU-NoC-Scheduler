@@ -1,0 +1,5 @@
+{
+  "description": "Google TPU7x/Ironwood ICI: ~6 links x 200 GB/s bidirectional ~= 1.2 TB/s/chip -> ~600 GB/s per direction aggregate. Source: Google Cloud TPU7x docs. Specification-derived bandwidth scenario; not a calibrated Ironwood model.",
+  "status": "specification-derived",
+  "bandwidth_gbps_per_direction": 600.0
+}

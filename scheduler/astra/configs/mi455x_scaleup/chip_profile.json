@@ -1,0 +1,10 @@
+{
+  "name": "generic_bf16_1000tflops",
+  "_comment": "Synthetic baseline accelerator for the roofline compute model. Not a vendor device. Convert vendor TFLOP/s and TB/s to FLOP/s and bytes/s before editing: 1 TFLOP/s = 1e12 FLOP/s, 1 TB/s = 1e12 bytes/s (decimal).",
+  "peak_flops_per_s": 1000000000000000.0,
+  "hbm_bytes_per_s": 3350000000000.0,
+  "mfu": 0.5,
+  "hbm_eff": 0.75,
+  "source": "synthetic; values chosen as a round baseline, not measured",
+  "units": "peak_flops_per_s in FLOP/s (BF16), hbm_bytes_per_s in bytes/s"
+}

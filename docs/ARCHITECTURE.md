@@ -1,16 +1,23 @@
+# Pending Questions
+
+Do we use garnet? or some other network sim backend?
+
+Keep using the Anaytical model
+
+Do we include embedded workload at all? maybe at the end of results?
+
 # Architecture and model boundaries
 
-## Planned target versus implemented baseline
+## Target and implementation
 
-The agreed target is eight ranks: one TP4 prefill worker (0–3) and one TP4 decode
-worker (4–7), connected by explicit KV-cache handoffs. Workload and compute stay
-fixed while network parameters vary. The synthetic generator and runner are now
-implemented, with a tiny end-to-end run validated on `generic_8rank`. Full study
-validation, phase metric extraction, and frozen-input network sweeps remain; see
-[the implementation plan](NEXT_STEPS.md) and [hardware requirements](HARDWARE_MODELING.md).
+Eight ranks: one TP4 prefill worker (0–3) and one TP4 decode worker (4–7),
+connected by explicit KV-cache handoffs. Workload and compute stay fixed while one
+network (or memory) variable is swept. The generator, runner, roofline compute
+model, and the full four-axis sweep are implemented and produce the results in
+[RESULTS.md](RESULTS.md); remaining extensions are in [next steps](NEXT_STEPS.md).
 
-The planned laptop-scale workload and its development case are specified in
-[WORKLOAD_SPEC.md](WORKLOAD_SPEC.md). No 70B model is loaded during simulation.
+The laptop-scale workload is specified in [WORKLOAD_SPEC.md](WORKLOAD_SPEC.md). No
+70B model is loaded during simulation.
 
 The sections below describe the current code. Its event IR has COMPUTE, SEND and
 RECV operations; it does not encode native group collectives. The disaggregated
@@ -19,13 +26,13 @@ per-rank compute order (`--policy none`).
 
 ## Implemented workloads
 
-| CLI workload                   | Resources and behavior                                                    | Role in this project                                         |
-| ------------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `prefill-decode`               | Two stages; one prefill pass and sequential decode passes                 | Existing two-rank regression; not the planned 4P/4D workload |
-| `disaggregated-prefill-decode` | Eight ranks, TP4 workers, explicit rings and bulk KV handoff              | Tiny case validated; full network study remains              |
-| `prefill-decode-many`          | Independent request sources, shared final destination; requests + 1 ranks | Runtime policy contention experiments                        |
-| `speculative`                  | Draft on rank 0; verify once on rank 1                                    | Separate draft/verify regression                             |
-| `policy-demo`                  | Independent long/short tasks with communication dependencies              | Controlled compute-ordering comparison                       |
+| CLI workload                   | Resources and behavior                                                    | Role in this project                              |
+| ------------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------- |
+| `prefill-decode`               | Two stages; one prefill pass and sequential decode passes                 | Two-rank regression; not the 4P/4D study workload |
+| `disaggregated-prefill-decode` | Eight ranks, TP4 workers, explicit rings and bulk KV handoff              | The study workload; drives all four sweeps        |
+| `prefill-decode-many`          | Independent request sources, shared final destination; requests + 1 ranks | Runtime policy contention experiments             |
+| `speculative`                  | Draft on rank 0; verify once on rank 1                                    | Separate draft/verify regression                  |
+| `policy-demo`                  | Independent long/short tasks with communication dependencies              | Controlled compute-ordering comparison            |
 
 The [prefill/decode generator](../scheduler/workloads/prefill_decode.py) uses
 1,000 us of prefill compute per rank, 100 us per decode step per rank, 1 MiB of
@@ -118,6 +125,10 @@ record `scheduling_policy` and `compute_scheduling_mode=runtime` (or `native`).
 Comparison ignores only known policy metadata, not changed workload parameters;
 changing either policy axis alone does not suppress speedup ratios.
 For a controlled network study, keep the compute policy and workload fixed.
+The 4P/4D generator fixes the compute ordering once (`--policy none`) and keeps it
+identical across every sweep run. The study uses FIFO network arbitration;
+`phase` and `comm_priority` attributes alone do not implement a phase-aware link
+or router queue.
 
 ## Configuration and hardware abstraction
 
@@ -132,16 +143,17 @@ bandwidth, and 500 ns latency. `FullyConnected`, `Ring`, and `Switch` are recogn
 `Mesh2D` is not. A two-node ring is rejected for congestion-aware runs. Singleton
 FullyConnected is supported by the checked-in patch for compute-only experiments.
 
-Complete presets are `two_rank`, `h100_sxm_pair`, `tpu_v3_pair`,
-`ethernet_100g_pair`, `jalapeno_experimental`, `jetson_orin_nano`, and `generic_8rank`.
-Jetson has one endpoint, `generic_8rank` has eight, and the others have two.
+Two-endpoint presets are `two_rank`, `h100_sxm_pair`, `tpu_v3_pair`,
+`ethernet_100g_pair`, and `jalapeno_experimental`; `jetson_orin_nano` has one
+endpoint. Eight-rank study configs include `generic_8rank` (FullyConnected),
+`net_bw_*` (bandwidth sweep), `net_lat_*` (latency sweep), `topo_*` (topology
+sweep), and the `*_scaleup` / `jalapeno_synth` vendor scenarios.
 `generic_8rank` is idealized FullyConnected, not a shared switch: sources may use
 distinct links to the same destination. Many requests sharing that destination
 do not guarantee shared-link contention or network-policy speedups; verify
 overlapping traffic on the same modeled link.
-Incomplete drafts were moved to `scheduler/astra/config_drafts/` and are not
-selectable presets. Device-inspired names do not establish
-calibration. With roofline disabled, trace durations determine computation;
+Device-inspired names do not establish calibration.
+With ASTRA's internal roofline disabled, trace durations determine computation;
 changing peak performance or memory bandwidth does not rescale those durations.
 See [the reference](../scheduler/README.md) for preset-specific assumptions.
 
@@ -169,9 +181,9 @@ cannot be reconstructed from aggregate rank totals: rerun older experiments.
 
 General inference TTFT, token indices,
 request identities, and automatic per-token summaries are not implemented.
-For the current one-request study, derive explicitly defined phase intervals
-from event names and CSV timestamps. The planned TP4 workers need group-level
-phase boundaries and a new metric extractor described in [next steps](NEXT_STEPS.md).
+The sensitivity study derives phase intervals (prefill end, KV handoff end, total)
+from event names and CSV timestamps; richer per-token metrics are listed in
+[next steps](NEXT_STEPS.md).
 
 ## Limits and source map
 

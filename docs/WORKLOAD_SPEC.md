@@ -1,8 +1,8 @@
 # Fixed workload specification: laptop-scale simulation
 
-Accepted study size, November 29, 2026. This describes a planned synthetic
-workload, not a model currently executed by the runner. The student implements
-it using [the implementation plan](NEXT_STEPS.md).
+This is the synthetic workload the runner generates and the sensitivity study uses
+(see [RESULTS.md](RESULTS.md)). It is dimensioned like Llama-3.3-70B; no model
+weights are loaded and transfers are modeled as byte sizes.
 
 ## Study case
 

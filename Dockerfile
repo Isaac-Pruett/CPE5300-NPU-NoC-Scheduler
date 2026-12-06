@@ -7,6 +7,7 @@ ARG BUILD_JOBS=4
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates git build-essential cmake libboost-program-options-dev \
     protobuf-compiler libprotobuf-dev python3 python3-venv \
+    python3-dev libopenmpi-dev openmpi-bin \
     && rm -rf /var/lib/apt/lists/*
 
 # The host's old/incomplete submodule and generated binaries are never used.
@@ -16,6 +17,7 @@ RUN git init /opt/astra-sim \
     && git -C /opt/astra-sim checkout --detach FETCH_HEAD \
     && git -C /opt/astra-sim submodule update --init --recursive --depth 1 \
     extern/graph_frontend/chakra extern/network_backend/analytical \
+    extern/network_backend/ns-3 \
     extern/remote_memory_backend/analytical extern/helper/fmt extern/helper/spdlog \
     && git -C /opt/astra-sim rev-parse HEAD > /opt/astra-sim-revision
 
@@ -37,9 +39,9 @@ RUN git -C /opt/astra-sim apply --check /tmp/astra-arrivals.patch \
     && git -C /opt/astra-sim apply /tmp/astra-arrivals.patch \
     && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+arrivals-v1\\n')"
 
+# Use runtime-selectable Python arbitration instead of the incompatible tag-based
+# phase-aware analytical patches; transfer metadata preserves each chunk's phase.
 # Embed the same Python scheduler implementations in compute and network queues.
-RUN apt-get update && apt-get install -y --no-install-recommends python3-dev \
-    && rm -rf /var/lib/apt/lists/*
 COPY patches/analytical-python-scheduler.patch /tmp/analytical-python-scheduler.patch
 RUN git -C /opt/astra-sim/extern/network_backend/analytical apply --check /tmp/analytical-python-scheduler.patch \
     && git -C /opt/astra-sim/extern/network_backend/analytical apply /tmp/analytical-python-scheduler.patch \
@@ -53,12 +55,27 @@ RUN git -C /opt/astra-sim apply --check /tmp/astra-compute-policy.patch \
     && git -C /opt/astra-sim apply /tmp/astra-compute-policy.patch \
     && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+runtime-compute-policy-v1\\n')"
 
+
 # Generate BOTH bindings with the container's protoc. No host protobuf ABI leaks.
 RUN cd /opt/astra-sim/extern/graph_frontend/chakra/schema/protobuf \
     && protoc --cpp_out=. --python_out=. et_def.proto \
     && cmake -S /opt/astra-sim/build/astra_analytical -B /opt/astra-build \
     -DBUILDTARGET=all -DCMAKE_BUILD_TYPE=Release \
     && cmake --build /opt/astra-build --parallel "${BUILD_JOBS}"
+
+# Phase-aware packet-level arbitration: the HPCC/ns-3 switch already serves lower
+# priority groups first at egress; this patch places decode-class flows (tag at or
+# above the decode band) in a higher-priority queue than bulk KV traffic.
+COPY patches/astra-ns3-phase-aware-pg.patch /tmp/astra-ns3-phase-aware-pg.patch
+RUN git -C /opt/astra-sim apply --check /tmp/astra-ns3-phase-aware-pg.patch \
+    && git -C /opt/astra-sim apply /tmp/astra-ns3-phase-aware-pg.patch \
+    && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+ns3-phase-aware-pg-v1\\n')"
+
+# Build the ns-3 (HPCC RDMA) congestion-aware packet-level backend. This models
+# real switch queues where phase priority is actually arbitrated.
+RUN cd /opt/astra-sim/extern/network_backend/ns-3 \
+    && ./ns3 configure --enable-mpi \
+    && ./ns3 build AstraSimNetwork -j "${BUILD_JOBS}"
 
 # Only schema, framing utilities and jsonizer are needed for synthetic traces.
 # Full Chakra installation pulls in unrelated CUDA trace-link dependencies.
@@ -78,8 +95,7 @@ ENV VIRTUAL_ENV=/opt/venv \
     HOME=/tmp
 RUN python3 -m venv /opt/venv
 COPY scheduler/requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt \
-    && pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY scheduler /workspace/scheduler
 WORKDIR /workspace/scheduler
 CMD ["python", "-m", "astra.run", "--workload", "prefill-decode"]

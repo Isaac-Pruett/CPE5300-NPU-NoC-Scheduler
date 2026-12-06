@@ -1,36 +1,58 @@
-# Implementation plan: fixed eight-chip 4P/4D network study
+# Future work
 
-Original plan: November 29, 2026. Implementation update: the generator, explicit
-TP4 rings, bulk handoff, runner integration, and `generic_8rank` preset now support
-a validated tiny end-to-end run. The checklist below retains the full study's
-acceptance criteria; full-scale validation, phase metrics, frozen network sweeps,
-and vendor calibration remain unfinished. See the
-[CLI reference](../scheduler/README.md#eight-rank-disaggregated-prefilldecode).
-Existing `make simulate` still runs the two-rank pipeline regression.
+The four-axis sensitivity study (network bandwidth, latency, topology, and HBM
+bandwidth on a fixed Llama-3.3-70B-dimensioned disaggregated workload) is complete;
+see [RESULTS.md](RESULTS.md) and [INFERENCE_STUDY.md](INFERENCE_STUDY.md). This page
+lists what a follow-on project could add. None of it is required for the current
+study to stand.
 
-## Agreed experiment
+## Fidelity
 
-**Question:** How do network bandwidth, latency, and topology affect KV-cache
-handoff and decode timing for a fixed eight-chip disaggregated inference workload?
+- **Profiled compute durations.** Replace the roofline estimates with timings
+  captured from real Llama kernels on hardware, moving from
+  specification-derived to measurement-validated.
+- **Calibrated vendor models.** The vendor scenarios vary only bandwidth on a
+  generic FullyConnected fabric. Real models would add each platform's actual
+  topology, per-link rates, switch behavior, and latency.
+- **Packet-level congestion.** The analytical backend models the Switch as a
+  routing hop, not a congesting buffer. A packet-level backend (ns-3) would make
+  topology and contention results reflect real queueing.
+- **Multi-dimensional hierarchical topologies.** The pinned analytical
+  congestion-aware backend supports only one-dimensional topologies (it rejects
+  2-D configs with `only support 1-dim topology`). ASTRA-sim represents real
+  systems as hierarchies on its multi-dimensional backends (DGX-2 as
+  `Switch_Switch`, a Cloud TPU pod as a `Ring_Ring` torus). Reproducing a fast
+  intra-worker / slow inter-worker hierarchy, or a faithful per-vendor fabric,
+  requires a multi-dimensional backend.
 
-| Item                    | Fixed study design                                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Chips/ranks             | Eight, one abstract accelerator per rank                                                                           |
-| Prefill worker          | Ranks 0–3, one worker with tensor parallelism TP=4                                                                 |
-| Decode worker           | Ranks 4–7, one worker with TP=4                                                                                    |
-| Request flow            | Prefill computation/collectives → bulk KV handoff → autoregressive decode computation/collectives                  |
-| Initial handoff mapping | 0→4, 1→5, 2→6, 3→7, assuming identical shard layout                                                                |
-| Compute model           | Fixed documented durations, identical across network runs                                                          |
-| Initial control         | Same workload, batch schedule, rank placement, precision, collective algorithm, backend and system/memory settings |
-| Independent variables   | Network parameters only; bandwidth/latency first, topology separately                                              |
+## Scope
 
-These are two tensor-parallel workers, not four independent replicas per phase.
-The prefill and decode workers each need a copy of the model sharded over their
-four chips; do not divide one model copy across all eight as if it were a pipeline.
-The 4P/4D split stays fixed. Device names describe network-inspired scenarios, not
-full calibrated chip performance. See [hardware modeling](HARDWARE_MODELING.md).
+- **Concurrent requests.** The current workload is one batch with a bulk handoff.
+  Multiple overlapping requests would allow tail-latency and interference analysis.
+- **Phase-aware network scheduling.** Prioritizing decode traffic over bulk KV
+  traffic was explored and shelved because the analytical backend does not model
+  link queuing and the packet-level effect was small and load-dependent; see the
+  future-work note in [RESULTS.md](RESULTS.md). The C++ patches remain in the image
+  build (inert for this study).
 
-## 1. Use the accepted laptop-scale workload
+## Verification a follow-on should keep
+
+- Hand-check one transfer's serialization and latency against recorded units.
+- Confirm within-group collectives and the cross-group KV handoff conserve bytes.
+- Change exactly one variable per comparison and keep the workload trace fixed.
+- Compare against a primary published measurement before calling any model
+  calibrated; otherwise label it specification-derived or synthetic.
+
+## Original implementation plan (historical reference)
+
+The roadmap below preserves the original workload constraints, dependency rules,
+and acceptance criteria for reference when extending or rebuilding the study.
+Its statements about missing features, proposed files, and test counts describe
+that earlier implementation stage, not the current completion status. See
+[RESULTS.md](RESULTS.md) and [INFERENCE_STUDY.md](INFERENCE_STUDY.md) for the
+completed study.
+
+### 1. Establish the workload and modeling choices
 
 The canonical parameters and byte calculations are in
 [WORKLOAD_SPEC.md](WORKLOAD_SPEC.md): 80 layers, batch 4, 1024 input tokens,
@@ -52,7 +74,7 @@ second workload to mix into the reported study.
 **Done when:** you can calculate the tiny and study-case payloads by hand and
 identify all remaining timing/communication choices before implementation.
 
-## 2. Add a new eight-rank generator
+### 2. Add a new eight-rank generator
 
 Suggested new file: `scheduler/workloads/disaggregated_prefill_decode.py`.
 Keep the existing two-rank generator unchanged as a regression.
@@ -75,7 +97,7 @@ cannot let dependent global decode computation proceed before required data arri
 the specification, all communications pair correctly, and dependencies have no
 local or cross-rank deadlocks.
 
-## 3. Implement intra-worker communication
+### 3. Implement intra-worker communication
 
 The current IR supports COMPUTE/SEND/RECV only. TP4 support needs a defined
 communication schedule; merely naming four ranks a tensor-parallel group is not
@@ -102,7 +124,7 @@ that choice across runs; network-parameter sweeps must not also vary compute ord
 **Done when:** a tiny TP4 collective completes on each group with expected traffic,
 and later compute never starts before its required collective finishes.
 
-## 4. Wire the runner and generic network configuration
+### 4. Wire the runner and generic network configuration
 
 Add a distinct CLI workload in [run.py](../scheduler/astra/run.py). Any example
 name here is proposed, not an existing command. Pass the new generator's chosen
@@ -122,7 +144,7 @@ handling to catch deadlocks. Preserve exact configs, provenance and trace hashes
 **Done when:** the new tiny workload completes in Docker and its event timeline
 agrees with your hand-worked dependency diagram.
 
-## 5. Add metrics with explicit boundaries
+### 5. Add metrics with explicit boundaries
 
 Use actual callback timestamps in `event_timing.csv`, not durations inferred from
 rank totals or policy order. Extend exports with group/request/layer/token metadata
@@ -146,7 +168,7 @@ trace are not statistical evidence of tail latency under real arrival traffic.
 **Done when:** known small callback timelines produce expected metrics, and every
 reported number points to explicit events and units.
 
-## 6. Freeze and sweep only networks
+### 6. Freeze and sweep only networks
 
 Generate one versioned workload/trace set, then reuse it for all scenarios. Either
 add runner support to load it, or verify deterministic regeneration with hashes
@@ -173,7 +195,7 @@ compute policies and is not the new network sweep driver.
 **Done when:** results are traceable, repeatable, and differ only in declared network
 variables. Write conclusions and AI disclosure yourself before committing results.
 
-## Optional later work
+### Optional later work
 
 Overlapping batches, realistic arrivals, hardware-calibrated timing, memory-capacity
 enforcement, and phase-aware routing remain future research, not implemented
@@ -182,7 +204,7 @@ Priority tags do not implement smart routing.
 Choose and test an actual queue/path-selection policy before claiming a routing
 improvement.
 
-## Your first implementation session: the tiny handoff skeleton
+### Your first implementation session: the tiny handoff skeleton
 
 Your first new file is `scheduler/workloads/disaggregated_prefill_decode.py`.
 Implement a function returning an `EventTrace` for the development case. Start

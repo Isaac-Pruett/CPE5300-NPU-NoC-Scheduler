@@ -34,7 +34,11 @@ CHAKRA_VERSION = "0.0.4"
 
 
 def _numeric_tag_map(events: Iterable[Event]) -> dict[str, int]:
-    """Assign stable nonzero uint32 tags to the IR's readable string tags."""
+    """Assign stable nonzero uint32 tags to the IR's readable string tags.
+
+    A SEND and its matching RECV share a string tag, so both get the same numeric
+    tag.
+    """
     tags = sorted(
         {
             event.tag
