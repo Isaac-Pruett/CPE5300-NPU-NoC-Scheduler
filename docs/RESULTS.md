@@ -24,11 +24,11 @@ analytical-simulator trends, not hardware measurements.
 Fixed workload and compute; only interconnect bandwidth varies.
 
 | Bandwidth (GB/s) | Total completion (cycles) |
-| ---: | ---: |
-| 10 | 3,683,953,045 |
-| 50 | 2,441,385,000 |
-| 400 | 2,169,570,970 |
-| 1800 | 2,139,364,611 |
+| ---------------: | ------------------------: |
+|               10 |             3,683,953,045 |
+|               50 |             2,441,385,000 |
+|              400 |             2,169,570,970 |
+|             1800 |             2,139,364,611 |
 
 Total completion improves about 1.7x from 10 to 1800 GB/s, with most of the gain
 by 50 GB/s and under 2% beyond 200 GB/s. The KV handoff sits on the critical path.
@@ -51,11 +51,11 @@ routing hop, not a congesting buffer, so this is a path-length comparison.)
 
 Fixed workload and network; only the accelerator's HBM bandwidth varies.
 
-| HBM (TB/s) | Prefill layer (us) | Decode layer (us) |
-| ---: | ---: | ---: |
-| 0.50 | 16,218 (compute-bound) | 4,609 (memory-bound) |
-| 3.35 | 16,218 (compute-bound) | 688 (memory-bound) |
-| 20.00 | 16,218 (compute-bound) | 115 (memory-bound) |
+| HBM (TB/s) |     Prefill layer (us) |    Decode layer (us) |
+| ---------: | ---------------------: | -------------------: |
+|       0.50 | 16,218 (compute-bound) | 4,609 (memory-bound) |
+|       3.35 | 16,218 (compute-bound) |   688 (memory-bound) |
+|      20.00 | 16,218 (compute-bound) |   115 (memory-bound) |
 
 Prefill is compute-bound and flat across the HBM range. Decode is memory-bound and
 scales ~40x with HBM bandwidth. The two phases respond to different resources.

@@ -9,6 +9,9 @@ The Docker build applies the simulator patches to the pinned ASTRA/analytical so
 - `astra-compute-policy.patch` selects dependency-ready compute events at runtime
   (`--policy`, independently of network scheduling); `none` uses native compute.
 - `astra-transfer-phase.patch` carries transfer phase metadata to the backend.
+- `astra-shared-python-embedding.patch` declares Python headers and interpreter
+  linkage on the shared ASTRA target so ns-3 can compile the runtime compute hook,
+  rather than relying on dependencies declared only by the analytical wrapper.
 - `analytical-python-scheduler.patch` enables Python analytical link arbitration
   (`--network-policy`). FIFO stays native; non-FIFO requires congestion-aware.
 

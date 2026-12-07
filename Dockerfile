@@ -71,6 +71,12 @@ RUN git -C /opt/astra-sim apply --check /tmp/astra-ns3-phase-aware-pg.patch \
     && git -C /opt/astra-sim apply /tmp/astra-ns3-phase-aware-pg.patch \
     && python3 -c "from pathlib import Path; p = Path('/opt/astra-sim-revision'); p.write_text(p.read_text().strip() + '+ns3-phase-aware-pg-v1\\n')"
 
+# The ns-3 build bypasses the analytical CMake wrapper, so the shared ASTRA
+# target must declare the Python embedding dependency introduced by Workload.cc.
+COPY patches/astra-shared-python-embedding.patch /tmp/astra-shared-python-embedding.patch
+RUN git -C /opt/astra-sim apply --check /tmp/astra-shared-python-embedding.patch \
+    && git -C /opt/astra-sim apply /tmp/astra-shared-python-embedding.patch
+
 # Build the ns-3 (HPCC RDMA) congestion-aware packet-level backend. This models
 # real switch queues where phase priority is actually arbitrated.
 RUN cd /opt/astra-sim/extern/network_backend/ns-3 \

@@ -68,7 +68,7 @@ def plan_single_processor(
         if order and order[-1] not in event.dependencies:
             event.dependencies.append(order[-1])
         order.append(event.event_id)
-        now_ns += max(1, event.duration_us * 1000)
+        now_ns += max(1, (event.duration_us or 0) * 1000)
         if now_ns > 2**64 - 1:
             raise ValueError(
                 "planned completion exceeds the simulator's uint64 clock range"

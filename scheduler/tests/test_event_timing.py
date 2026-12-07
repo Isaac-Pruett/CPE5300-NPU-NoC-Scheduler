@@ -134,10 +134,13 @@ class EventTimingTests(unittest.TestCase):
             (interval(0, 0, 10, 50), "incomplete"),
             (self.output + record(0, "end", 50), "duplicate"),
             (self.output + record(9, "ready", 0), "unexpected"),
+            (self.output + record(0, "ready", 0, rank=1), "unexpected"),
             (self.output + "ASTRA_EVENT_TIMING_V1,broken\n", "malformed"),
             (self.output + record(0, "arrived", 0), "malformed"),
             (self.output + "ASTRA_EVENT_TIMING_V1,0,0,start,-1,1\n", "malformed"),
             (interval(0, 0, 10, 50, period=0), "clock"),
+            (interval(0, 0, 10, 50, period=-1), "clock"),
+            (self.output.replace(",start,10,1", ",start,10,2"), "clock"),
             (interval(0, 0, 10, 50) + interval(1, 0, 50, 100, period=2), "clock"),
             (interval(0, 20, 10, 50) + interval(1, 0, 50, 100), "non-monotonic"),
             (interval(0, 0, 10, 50) + interval(1, 0, 50, 101), "rank completion"),
@@ -149,6 +152,37 @@ class EventTimingTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, message),
             ):
                 parse_event_timings(output, self.trace, self.ranks)
+
+    def test_malformed_fields_are_rejected_before_storing_records(self):
+        for body in (
+            "x,0,start,10,1",
+            "0,x,start,10,1",
+            "-1,0,start,10,1",
+            "0,-1,start,10,1",
+            "0,0,start,1.5,1",
+            "0,0,start,10,x",
+            "0,0,start,10,1.5",
+            "0,0,start,10,1,extra",
+            "0,0,start,10,1 trailing",
+        ):
+            with (
+                self.subTest(body=body),
+                self.assertRaisesRegex(ValueError, "malformed"),
+            ):
+                parse_event_timings(
+                    self.output + f"ASTRA_EVENT_TIMING_V1,{body}\n",
+                    self.trace,
+                    self.ranks,
+                )
+
+    def test_clock_period_must_be_consistent_across_ranks(self):
+        self.trace.num_ranks = 2
+        self.trace.events[1].rank = 1
+        output = interval(0, 0, 10, 50) + interval(1, 0, 50, 100, rank=1, period=2)
+        with self.assertRaisesRegex(ValueError, "clock"):
+            parse_event_timings(
+                output, self.trace, {"0": {"cycles": 50}, "1": {"cycles": 100}}
+            )
 
     def test_dependencies_must_complete_before_observed_readiness(self):
         self.trace.events[1].dependencies = [0]

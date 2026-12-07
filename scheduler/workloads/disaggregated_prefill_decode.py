@@ -377,9 +377,7 @@ def build_disaggregated_4p4d(
             "decode_attention_compute_us": d_attn_us,
             "decode_mlp_compute_us": d_mlp_us,
             **(
-                {"roofline": roofline_metadata}
-                if roofline_metadata is not None
-                else {}
+                {"roofline": roofline_metadata} if roofline_metadata is not None else {}
             ),
         },
     )

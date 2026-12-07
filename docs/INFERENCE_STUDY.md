@@ -40,18 +40,17 @@ docker compose run --rm scheduler python -m experiments.plot_option_d
   decode is memory-bound and scales inversely with HBM bandwidth.
 - **H5 (prompt-length)** Leads to a larger KV-cache model since the input tokens are now greater
 
-
 ## Experiment 1: network bandwidth
 
 Fixed FullyConnected fabric, 500 ns latency, one chip profile. Only per-direction
 bandwidth changes.
 
 | Bandwidth (GB/s) | KV handoff end (cycles) | Total completion (cycles) |
-| ---: | ---: | ---: |
-| 10 | 2,829,170,500 | 3,683,953,045 |
-| 50 | 1,604,170,500 | 2,441,385,000 |
-| 400 | 1,336,201,270 | 2,169,570,970 |
-| 1800 | 1,306,426,911 | 2,139,364,611 |
+| ---------------: | ----------------------: | ------------------------: |
+|               10 |           2,829,170,500 |             3,683,953,045 |
+|               50 |           1,604,170,500 |             2,441,385,000 |
+|              400 |           1,336,201,270 |             2,169,570,970 |
+|             1800 |           1,306,426,911 |             2,139,364,611 |
 
 ![Network bandwidth](../scheduler/results/fig1_network_bandwidth.png)
 
@@ -65,12 +64,12 @@ on the critical path. H1 is supported in this model.
 Fixed 50 GB/s FullyConnected. Only per-link latency changes.
 
 | Latency (ns) | Total completion (cycles) |
-| ---: | ---: |
-| 100 | 2,435,222,600 |
-| 500 | 2,441,385,000 |
-| 2,000 | 2,464,494,000 |
-| 10,000 | 2,587,742,000 |
-| 50,000 | 3,203,982,000 |
+| -----------: | ------------------------: |
+|          100 |             2,435,222,600 |
+|          500 |             2,441,385,000 |
+|        2,000 |             2,464,494,000 |
+|       10,000 |             2,587,742,000 |
+|       50,000 |             3,203,982,000 |
 
 ![Network latency](../scheduler/results/fig2_network_latency.png)
 
@@ -85,11 +84,11 @@ Fixed 50 GB/s, 500 ns. Only the topology changes. TP rings remain explicit
 point-to-point operations in the workload; the topology sets how those messages
 are routed.
 
-| Topology | Total completion (cycles) | vs FullyConnected |
-| --- | ---: | ---: |
-| FullyConnected | 2,441,385,000 | baseline |
-| Switch | 2,759,730,000 | +13% |
-| Ring | 3,084,303,000 | +26% |
+| Topology       | Total completion (cycles) | vs FullyConnected |
+| -------------- | ------------------------: | ----------------: |
+| FullyConnected |             2,441,385,000 |          baseline |
+| Switch         |             2,759,730,000 |              +13% |
+| Ring           |             3,084,303,000 |              +26% |
 
 ![Network topology](../scheduler/results/fig3_network_topology.png)
 
@@ -121,10 +120,10 @@ Fixed 50 GB/s FullyConnected. Fixed peak FLOPs (1 PFLOP/s BF16). Only HBM bandwi
 changes, moving the roofline balance.
 
 | HBM (TB/s) | Prefill layer (us) | Decode layer (us) | Prefill bound | Decode bound |
-| ---: | ---: | ---: | --- | --- |
-| 0.50 | 16,218 | 4,609 | compute | memory |
-| 3.35 | 16,218 | 688 | compute | memory |
-| 20.00 | 16,218 | 115 | compute | memory |
+| ---------: | -----------------: | ----------------: | ------------- | ------------ |
+|       0.50 |             16,218 |             4,609 | compute       | memory       |
+|       3.35 |             16,218 |               688 | compute       | memory       |
+|      20.00 |             16,218 |               115 | compute       | memory       |
 
 ![Compute roofline](../scheduler/results/fig4_compute_roofline.png)
 
@@ -142,12 +141,12 @@ current accelerators, placed on the experiment-1 curve. These are
 not calibrated vendor models: only the bandwidth number comes from the vendor;
 topology, latency, and compute are held at the study defaults.
 
-| Scenario | Per-direction BW (GB/s) | Total completion (cycles) | Source basis |
-| --- | ---: | ---: | --- |
-| NVIDIA Rubin (NVLink 6) | 1800 | 2,139,364,611 | 3.6 TB/s bidirectional per GPU |
-| AMD MI455X (UALink) | 1800 | 2,139,364,611 | ~1.8 TB/s unidirectional per GPU |
-| Google Ironwood (ICI) | 600 | 2,156,623,193 | ~6x200 GB/s per chip |
-| Jalapeno (synthetic) | 300 | 2,182,504,346 | no public per-link spec; placeholder |
+| Scenario                | Per-direction BW (GB/s) | Total completion (cycles) | Source basis                         |
+| ----------------------- | ----------------------: | ------------------------: | ------------------------------------ |
+| NVIDIA Rubin (NVLink 6) |                    1800 |             2,139,364,611 | 3.6 TB/s bidirectional per GPU       |
+| AMD MI455X (UALink)     |                    1800 |             2,139,364,611 | ~1.8 TB/s unidirectional per GPU     |
+| Google Ironwood (ICI)   |                     600 |             2,156,623,193 | ~6x200 GB/s per chip                 |
+| Jalapeno (synthetic)    |                     300 |             2,182,504,346 | no public per-link spec; placeholder |
 
 Conversions to GB/s per direction: a bidirectional figure is halved; a
 unidirectional figure is used as is. Rubin and MI455X both map to 1800 GB/s per
@@ -166,13 +165,13 @@ them operate well past the bandwidth knee.
 Each axis was checked against what simple theory predicts, not just eyeballed. All
 three quantitative checks match to better than 0.3%.
 
-| Check | Theory | Measured | Result |
-| --- | --- | --- | --- |
-| Topology ordering | FullyConnected (1 hop) < Switch (2 hops) < Ring (multi-hop) | 2.44B < 2.76B < 3.08B cycles | matches |
-| Decode vs HBM | memory-bound, so decode time proportional to 1/HBM | `decode_us x HBM` = 2304-2305 across 0.5-20 TB/s | constant to 0.2% |
-| KV transfer vs bandwidth | bandwidth-bound, so transfer time proportional to 1/BW | `transfer_cycles x BW` = 3.12e8 across 10-1800 GB/s | constant to 0.3% |
-| Prefill vs HBM | compute-bound, so flat in HBM | 16,218 us at every HBM point | exactly flat |
-| Vendor placement | published bandwidths land on the experiment-1 curve | all four on the flat tail | consistent |
+| Check                    | Theory                                                      | Measured                                            | Result           |
+| ------------------------ | ----------------------------------------------------------- | --------------------------------------------------- | ---------------- |
+| Topology ordering        | FullyConnected (1 hop) < Switch (2 hops) < Ring (multi-hop) | 2.44B < 2.76B < 3.08B cycles                        | matches          |
+| Decode vs HBM            | memory-bound, so decode time proportional to 1/HBM          | `decode_us x HBM` = 2304-2305 across 0.5-20 TB/s    | constant to 0.2% |
+| KV transfer vs bandwidth | bandwidth-bound, so transfer time proportional to 1/BW      | `transfer_cycles x BW` = 3.12e8 across 10-1800 GB/s | constant to 0.3% |
+| Prefill vs HBM           | compute-bound, so flat in HBM                               | 16,218 us at every HBM point                        | exactly flat     |
+| Vendor placement         | published bandwidths land on the experiment-1 curve         | all four on the flat tail                           | consistent       |
 
 A hand calculation also matches the transfer model: one 320 MiB KV shard at
 50 GB/s takes on the order of 6.7e6 ns by `bytes / bandwidth`, and the simulator

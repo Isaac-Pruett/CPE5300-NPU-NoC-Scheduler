@@ -4,12 +4,13 @@ import csv
 import json
 import re
 from pathlib import Path
-from typing import Any
 
 from speculative.event_model import EventTrace
 
 PREFIX = "ASTRA_EVENT_TIMING_V1,"
-RECORD = re.compile(f"{PREFIX}" + r"(\d+),(\d+),(ready|start|end),(\d+),(\d+)")
+RECORD = re.compile(
+    f"{PREFIX}" + r"([0-9]+),([0-9]+),(ready|start|end),([0-9]+),(-?[0-9]+)"
+)
 FIELDS = [
     "rank",
     "event_id",
@@ -33,28 +34,37 @@ FIELDS = [
 def parse_event_timings(output: str, trace: EventTrace, ranks: dict) -> list[dict]:
     """Collect a list of event metadata for a trace from the output and ranks"""
     expected = {(event.rank, event.event_id): event for event in trace.events}
-    observations: dict[tuple[int, int], Any] = {}
-    clock_period = 1  # to be reassigned
+    observations: dict[tuple[int, int], dict[str, int]] = {}
+    clock_period = None
 
     for line in output.split("\n"):
         if PREFIX not in line:
             continue
 
-        rest = line.removeprefix(PREFIX)
+        match = RECORD.fullmatch(line)
+        if match is None:
+            raise ValueError(f"malformed ASTRA event timing log: {line}")
 
-        log_body = rest.split(",")
-        if len(log_body) != 5:
-            raise ValueError("Malformed ASTRA event timing log")
-
-        rank, event_id, stage, cycle, period = log_body
-
+        rank, event_id, stage, cycle, period = match.groups()
         key = (int(rank), int(event_id))
         cycle, period = int(cycle), int(period)
-
+        if key not in expected:
+            raise ValueError(f"unexpected ASTRA timing record for event {key}")
+        if period <= 0:
+            raise ValueError("ASTRA timing clock period must be positive")
+        if clock_period is not None and period != clock_period:
+            raise ValueError("inconsistent ASTRA timing clock periods")
         clock_period = period
         stages = observations.setdefault(key, {})
-
+        if stage in stages:
+            raise ValueError(f"duplicate ASTRA timing record for event {key}: {stage}")
         stages[stage] = cycle
+
+    if clock_period is None:
+        raise ValueError(
+            "missing ASTRA event timing telemetry; rebuild the simulator with "
+            "event timing callbacks enabled"
+        )
 
     rows = []
     for key, event in expected.items():

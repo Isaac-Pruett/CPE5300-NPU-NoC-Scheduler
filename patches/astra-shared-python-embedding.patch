@@ -1,0 +1,15 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -70,6 +70,11 @@
+ # Compile AstraSim Library
+ add_library(AstraSim STATIC ${srcs})
+ 
++# Workload.cc embeds Python for runtime compute policies in every backend.
++# PUBLIC propagates both headers and the interpreter library to executables.
++find_package(Python3 3.12 REQUIRED COMPONENTS Development.Embed)
++target_link_libraries(AstraSim PUBLIC Python3::Python)
++
+ # Link libraries
+ target_link_libraries(AstraSim PUBLIC fmt::fmt)
+ target_link_libraries(AstraSim PUBLIC spdlog::spdlog)
