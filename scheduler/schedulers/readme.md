@@ -1,7 +1,8 @@
-# Compute schedulers
+# Schedulers
 
-These policies order ready compute events offline before ASTRA executes a trace.
-They do not arbitrate network links.
+Written by hand, except for ./discovery.py, which is a helper module.
+
+Used at network router level, and at compute level, if configured. Wired into astra-sim via FFI (embedded python interpreter in the C++ source patches).
 
 - `fifo`: admission order.
 - `sjf`: shortest compute duration first, with FIFO ties.

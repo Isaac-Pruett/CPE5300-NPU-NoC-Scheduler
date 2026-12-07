@@ -1,3 +1,4 @@
+# AI-generated, reads astra-sim logs.
 """Validate and export simulator-observed event lifecycle timestamps."""
 
 import csv

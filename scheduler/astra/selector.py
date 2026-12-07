@@ -1,3 +1,6 @@
+# AI-generated parent class for ./compute_policy.py and ./network_policy.py
+# -- used as a wrapper and adapter around a scheduler for the C++ FFI to interoperate with
+
 """Shared scheduler discovery and validation for ready-task snapshots."""
 
 from schedulers.discovery import discover_schedulers

@@ -1,4 +1,4 @@
-"""Discover trusted, local compute schedulers without a central registry."""
+"""Discover schedulers without a central registry."""
 
 import importlib
 import inspect

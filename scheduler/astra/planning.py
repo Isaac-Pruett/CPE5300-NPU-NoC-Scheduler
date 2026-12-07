@@ -1,3 +1,5 @@
+# AI Generated, for compute-only events (largely usused, legacy for embedded research efforts.)
+
 """Release-aware offline planning for one non-preemptive compute resource."""
 
 from collections.abc import Callable

@@ -1,3 +1,5 @@
+# AI-generated. Read ./selector.py first. Dispatches the scheduler according to compute needs.
+
 """Live ASTRA compute-policy adapter (runtime-compute-policy-v1).
 
 Embedding protocol: create_selector(policy_name, events_path, rank) returns an

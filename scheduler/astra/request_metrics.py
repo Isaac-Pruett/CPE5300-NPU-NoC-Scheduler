@@ -1,3 +1,4 @@
+# AI-generated.
 """Request latency for the synthetic prefill-decode-many event layout."""
 
 import math

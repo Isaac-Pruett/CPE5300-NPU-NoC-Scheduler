@@ -1,3 +1,5 @@
+# AI-generated. Read ./selector.py first. Dispatches the scheduler according to network needs.
+
 """Live analytical link queue adapter (runtime-network-policy-v1).
 
 create_selector(policy).choose([(bytes, phase), ...]) returns a zero-based queue

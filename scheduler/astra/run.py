@@ -1,3 +1,4 @@
+# AI-assisted
 """Generate a workload, convert it, and run ASTRA-sim in one container."""
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ BINARIES = {
 }
 
 
+# AI-generated function.
 def apply_schedule(
     trace: EventTrace,
     policy_factory: Callable[[], Scheduler],
