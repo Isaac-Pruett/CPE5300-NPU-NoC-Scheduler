@@ -1,0 +1,165 @@
+{
+  "status": "completed",
+  "workload": "prefill-decode-many",
+  "compute_policy": "fifo",
+  "network_policies": [
+    "fifo",
+    "sjf",
+    "app-layer-criticality"
+  ],
+  "requests": 7,
+  "decode_tokens": 4,
+  "hardware": {
+    "name": "switch_8rank",
+    "source_directory": "/workspace/scheduler/astra/configs/switch_8rank",
+    "num_ranks": 8,
+    "description": "Synthetic eight-rank shared switch: 50 GB/s per direction and 500 ns per link, two-hop routes, fixed trace compute durations. Not vendor calibrated.",
+    "sha256": {
+      "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+      "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+      "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+      "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+    }
+  },
+  "cases": [
+    {
+      "name": "small-decode-interval-0",
+      "request_interval_us": 0,
+      "prefill_bytes": 67108864,
+      "decode_bytes": 262144,
+      "prefill_compute_us": 1000,
+      "decode_compute_us": 100
+    },
+    {
+      "name": "small-decode-interval-250",
+      "request_interval_us": 250,
+      "prefill_bytes": 67108864,
+      "decode_bytes": 262144,
+      "prefill_compute_us": 1000,
+      "decode_compute_us": 100
+    },
+    {
+      "name": "small-decode-interval-1000",
+      "request_interval_us": 1000,
+      "prefill_bytes": 67108864,
+      "decode_bytes": 262144,
+      "prefill_compute_us": 1000,
+      "decode_compute_us": 100
+    },
+    {
+      "name": "large-decode-interval-250",
+      "request_interval_us": 250,
+      "prefill_bytes": 262144,
+      "decode_bytes": 67108864,
+      "prefill_compute_us": 1000,
+      "decode_compute_us": 100
+    },
+    {
+      "name": "large-decode-interval-1000",
+      "request_interval_us": 1000,
+      "prefill_bytes": 262144,
+      "decode_bytes": 67108864,
+      "prefill_compute_us": 1000,
+      "decode_compute_us": 100
+    },
+    {
+      "name": "large-decode-interval-2000",
+      "request_interval_us": 2000,
+      "prefill_bytes": 262144,
+      "decode_bytes": 67108864,
+      "prefill_compute_us": 1000,
+      "decode_compute_us": 100
+    },
+    {
+      "name": "fast-compute-large-decode-interval-250",
+      "request_interval_us": 250,
+      "prefill_bytes": 262144,
+      "decode_bytes": 67108864,
+      "prefill_compute_us": 10,
+      "decode_compute_us": 10
+    },
+    {
+      "name": "fast-compute-large-decode-interval-500",
+      "request_interval_us": 500,
+      "prefill_bytes": 262144,
+      "decode_bytes": 67108864,
+      "prefill_compute_us": 10,
+      "decode_compute_us": 10
+    },
+    {
+      "name": "fast-compute-large-decode-interval-1000",
+      "request_interval_us": 1000,
+      "prefill_bytes": 262144,
+      "decode_bytes": 67108864,
+      "prefill_compute_us": 10,
+      "decode_compute_us": 10
+    },
+    {
+      "name": "equal-size-interval-50",
+      "request_interval_us": 50,
+      "prefill_bytes": 8388608,
+      "decode_bytes": 8388608,
+      "prefill_compute_us": 100,
+      "decode_compute_us": 10
+    },
+    {
+      "name": "equal-size-interval-250",
+      "request_interval_us": 250,
+      "prefill_bytes": 8388608,
+      "decode_bytes": 8388608,
+      "prefill_compute_us": 100,
+      "decode_compute_us": 10
+    },
+    {
+      "name": "equal-size-interval-500",
+      "request_interval_us": 500,
+      "prefill_bytes": 8388608,
+      "decode_bytes": 8388608,
+      "prefill_compute_us": 100,
+      "decode_compute_us": 10
+    }
+  ],
+  "completed": [
+    "small-decode-interval-0/fifo",
+    "small-decode-interval-0/sjf",
+    "small-decode-interval-0/app-layer-criticality",
+    "small-decode-interval-250/fifo",
+    "small-decode-interval-250/sjf",
+    "small-decode-interval-250/app-layer-criticality",
+    "small-decode-interval-1000/fifo",
+    "small-decode-interval-1000/sjf",
+    "small-decode-interval-1000/app-layer-criticality",
+    "large-decode-interval-250/fifo",
+    "large-decode-interval-250/sjf",
+    "large-decode-interval-250/app-layer-criticality",
+    "large-decode-interval-1000/fifo",
+    "large-decode-interval-1000/sjf",
+    "large-decode-interval-1000/app-layer-criticality",
+    "large-decode-interval-2000/fifo",
+    "large-decode-interval-2000/sjf",
+    "large-decode-interval-2000/app-layer-criticality",
+    "fast-compute-large-decode-interval-250/fifo",
+    "fast-compute-large-decode-interval-250/sjf",
+    "fast-compute-large-decode-interval-250/app-layer-criticality",
+    "fast-compute-large-decode-interval-500/fifo",
+    "fast-compute-large-decode-interval-500/sjf",
+    "fast-compute-large-decode-interval-500/app-layer-criticality",
+    "fast-compute-large-decode-interval-1000/fifo",
+    "fast-compute-large-decode-interval-1000/sjf",
+    "fast-compute-large-decode-interval-1000/app-layer-criticality",
+    "equal-size-interval-50/fifo",
+    "equal-size-interval-50/sjf",
+    "equal-size-interval-50/app-layer-criticality",
+    "equal-size-interval-250/fifo",
+    "equal-size-interval-250/sjf",
+    "equal-size-interval-250/app-layer-criticality",
+    "equal-size-interval-500/fifo",
+    "equal-size-interval-500/sjf",
+    "equal-size-interval-500/app-layer-criticality"
+  ],
+  "limitations": [
+    "Exploratory deterministic sweep, not hardware measurements or a statistical trial.",
+    "Prefill feedback is a synthetic milestone, not measured model TTFT.",
+    "Event callbacks do not expose individual link-queue wait times."
+  ]
+}

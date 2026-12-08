@@ -540,6 +540,14 @@ rebuild.
 
 ## Request latency exploration
 
+The [documented December 6 results](../docs/SCHEDULER_RESULTS.md) compare mean
+request latency, worst request latency, and makespan. Phase-aware network
+scheduling improved the mean in 11/12 cases, but worsened the worst request in
+7/12 and makespan in 8/12; it is not an unconditional improvement. The
+[compact archive](../docs/results/request-latency-20261206/latency_tradeoffs.md)
+retains the full table, CSV, chart, per-request data, provenance, and an analysis
+script outside the ignored raw-output directory.
+
 Run 12 synthetic shared-switch scenarios with compute fixed to FIFO and network
 policies FIFO, SJF, and application-layer criticality (36 simulations):
 

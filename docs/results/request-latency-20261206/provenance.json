@@ -1,0 +1,547 @@
+{
+  "source_run_directory": "scheduler/results/raw/20261206T200137.678783Z-request-latency-study",
+  "source_commit_at_execution": "not recorded by original experiment; do not infer from current HEAD",
+  "scope": "Compact results archive; raw traces and timing logs remain local under ignored results/raw.",
+  "runs": [
+    {
+      "case": "small-decode-interval-0",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "21ffae2158bddcdb6c058f3764edbb1c2adb4965aac4f7a87a302ddcddca9ec6",
+      "summary_sha256": "327e06bcac7f96a1f22f5359cff4f270efe67c82ed102cd1591ddfdf874fac41"
+    },
+    {
+      "case": "small-decode-interval-0",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "21ffae2158bddcdb6c058f3764edbb1c2adb4965aac4f7a87a302ddcddca9ec6",
+      "summary_sha256": "881a24d43db77f0b66a93cde68480d042895f4410783d252fe82270c3bbc0faf"
+    },
+    {
+      "case": "small-decode-interval-0",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "21ffae2158bddcdb6c058f3764edbb1c2adb4965aac4f7a87a302ddcddca9ec6",
+      "summary_sha256": "a63384475655ce30bd11ba1e3b8f7de3fc731ff9c7796901a1b5445f97233bae"
+    },
+    {
+      "case": "small-decode-interval-250",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "add93c672e47ab2915c940dfd7b577c41c7edbcbb0f49be1b50fc9c32cd2fafb",
+      "summary_sha256": "165725844267b77024aa3f40281307541a5841376c77f62097f3793c11c372bc"
+    },
+    {
+      "case": "small-decode-interval-250",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "add93c672e47ab2915c940dfd7b577c41c7edbcbb0f49be1b50fc9c32cd2fafb",
+      "summary_sha256": "19c132a1dcff524b76f95fa2b09f4043a0fd285dddeb7daa168d82e2d66ec613"
+    },
+    {
+      "case": "small-decode-interval-250",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "add93c672e47ab2915c940dfd7b577c41c7edbcbb0f49be1b50fc9c32cd2fafb",
+      "summary_sha256": "38dcc67a068e450451f8df5388f57392e882965aac0a124a24e390bf9c0d1751"
+    },
+    {
+      "case": "small-decode-interval-1000",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "cfd905c6bcaac0793e29d107e6566b5dec7bd35d1653eef0551ac164dcffcbd2",
+      "summary_sha256": "3312fc13b2ce100ce9153f9a47738636e1c359781fa1d8feb70ddf7f0ec7fdf5"
+    },
+    {
+      "case": "small-decode-interval-1000",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "cfd905c6bcaac0793e29d107e6566b5dec7bd35d1653eef0551ac164dcffcbd2",
+      "summary_sha256": "21726929f67b2d5fa7a9d7335644fe76ff8ac8e90cbf58c7f36930123e3065ec"
+    },
+    {
+      "case": "small-decode-interval-1000",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "cfd905c6bcaac0793e29d107e6566b5dec7bd35d1653eef0551ac164dcffcbd2",
+      "summary_sha256": "c5b4ca2197d8db3c82d2575e7158161680a203214337ddb585b595f11e836413"
+    },
+    {
+      "case": "large-decode-interval-250",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "f7e90bf3949ffb3d089c47ecb089a6759e58f4b610bc7856f811a1fa46eeef52",
+      "summary_sha256": "733e729a62bd01ddfedaa8df88d75f5d0c3984ac7dff3be6117fcfa59e75b3a1"
+    },
+    {
+      "case": "large-decode-interval-250",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "f7e90bf3949ffb3d089c47ecb089a6759e58f4b610bc7856f811a1fa46eeef52",
+      "summary_sha256": "518dc31e8a3a966a0adaf964422ac7827ceb16fdae8213d6361dd323774a3b86"
+    },
+    {
+      "case": "large-decode-interval-250",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "f7e90bf3949ffb3d089c47ecb089a6759e58f4b610bc7856f811a1fa46eeef52",
+      "summary_sha256": "abfea127669f1cf2d730ee82a72ee2232c131ecf34889b45992984e09efc0fa9"
+    },
+    {
+      "case": "large-decode-interval-1000",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "23159b71c2e29a2437b74cbee73ce802a9240b63c866f25edbaf9a7aaf19c568",
+      "summary_sha256": "8d75809ca390bcd2e7406e50b3510b1e543af8bd8f8288c71c3459ed928a8a20"
+    },
+    {
+      "case": "large-decode-interval-1000",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "23159b71c2e29a2437b74cbee73ce802a9240b63c866f25edbaf9a7aaf19c568",
+      "summary_sha256": "e525325e4c28471e8628f3e5c278db2a724b86d064df83cad180a8f75f0802c4"
+    },
+    {
+      "case": "large-decode-interval-1000",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "23159b71c2e29a2437b74cbee73ce802a9240b63c866f25edbaf9a7aaf19c568",
+      "summary_sha256": "cf82c2b163d11fa3effb4fee0adfd0ec5e955a89e8d04fc49a64afb0660c9c19"
+    },
+    {
+      "case": "large-decode-interval-2000",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "b6f0c39b8ecd6754c1b07f13ec74d874d4e9dfdfa7a8bb08ceb0c6f46653cb00",
+      "summary_sha256": "5ceda8fa94a71f82a756eedecd89770327a90f483afd1adccf95a86674700056"
+    },
+    {
+      "case": "large-decode-interval-2000",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "b6f0c39b8ecd6754c1b07f13ec74d874d4e9dfdfa7a8bb08ceb0c6f46653cb00",
+      "summary_sha256": "ada526ba450c43a5b47e609932c76f26ffa9600634d8647726aec31ee0d4d821"
+    },
+    {
+      "case": "large-decode-interval-2000",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "b6f0c39b8ecd6754c1b07f13ec74d874d4e9dfdfa7a8bb08ceb0c6f46653cb00",
+      "summary_sha256": "bc853d78bbbd9744e36af8c2fa79ebcb270a8571ab2e653aa77a59e1c1d31bb2"
+    },
+    {
+      "case": "fast-compute-large-decode-interval-250",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "93ec683743e9b67887d12b2b6aa01c43f2d029f070a0072c3b499be636ac000e",
+      "summary_sha256": "ed1e575f2f0626a6358123ce6c6b66c6fd12965c3bf9ed54a1d089fb06ab466c"
+    },
+    {
+      "case": "fast-compute-large-decode-interval-250",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "93ec683743e9b67887d12b2b6aa01c43f2d029f070a0072c3b499be636ac000e",
+      "summary_sha256": "cdf1937d540ba137ead1d36f772942d1cfe11fafb06be6db6d5650fb327ce826"
+    },
+    {
+      "case": "fast-compute-large-decode-interval-250",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "93ec683743e9b67887d12b2b6aa01c43f2d029f070a0072c3b499be636ac000e",
+      "summary_sha256": "9e93a27582abdac879a57254e59f435c97b141c43634b33900d45d91b99a3620"
+    },
+    {
+      "case": "fast-compute-large-decode-interval-500",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "bcc68aea23a04df49d7f02e09d60fff4d33568cc0d31495e3a385a96a0483a1d",
+      "summary_sha256": "f8dd9b1b2fe74a4364e3f5a05d0a61bd7344ada56ce97149c67cb179c86a76fd"
+    },
+    {
+      "case": "fast-compute-large-decode-interval-500",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "bcc68aea23a04df49d7f02e09d60fff4d33568cc0d31495e3a385a96a0483a1d",
+      "summary_sha256": "49accabe66e4ec27a19b5bb1709f72cbe71e02a8ef1121a847f13b65d750b9d2"
+    },
+    {
+      "case": "fast-compute-large-decode-interval-500",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "bcc68aea23a04df49d7f02e09d60fff4d33568cc0d31495e3a385a96a0483a1d",
+      "summary_sha256": "f556939a2388e8076a7fa272ee848b05ef0b8ac4f002e7c036884c893731a663"
+    },
+    {
+      "case": "fast-compute-large-decode-interval-1000",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "7d66ed8fe638b0d279b8be7c63ef94d46886b2de1dff2919dec9502ad25bb0a6",
+      "summary_sha256": "e85ce8db96343673f9cade23f4477a379bc8d67fbad30358d8cef13415644099"
+    },
+    {
+      "case": "fast-compute-large-decode-interval-1000",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "7d66ed8fe638b0d279b8be7c63ef94d46886b2de1dff2919dec9502ad25bb0a6",
+      "summary_sha256": "d74990db9dc2dd57d1a98f392b11365418a790b40648f5ecb1748b6861317692"
+    },
+    {
+      "case": "fast-compute-large-decode-interval-1000",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "7d66ed8fe638b0d279b8be7c63ef94d46886b2de1dff2919dec9502ad25bb0a6",
+      "summary_sha256": "5a5deb3810bb4ade85299475f184ad7f3710b2607fe0416e8fc3934adad5db9b"
+    },
+    {
+      "case": "equal-size-interval-50",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "2a87839c81ad6c9c4b1678de988191698a30b754f14e99f355049ccf05877ee9",
+      "summary_sha256": "ead0e5d23871aff4733fb6a59fddd62795d18175934721799a5886748cf4aacd"
+    },
+    {
+      "case": "equal-size-interval-50",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "2a87839c81ad6c9c4b1678de988191698a30b754f14e99f355049ccf05877ee9",
+      "summary_sha256": "3d52e14ba9a72ae67162a1bc8701251e61f2fcbb9623a74298962c2226834b86"
+    },
+    {
+      "case": "equal-size-interval-50",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "2a87839c81ad6c9c4b1678de988191698a30b754f14e99f355049ccf05877ee9",
+      "summary_sha256": "72dd3b3098c109ef5b3dec8530063b1ccb43fa50559fc9eae8e1fd11e91f5b45"
+    },
+    {
+      "case": "equal-size-interval-250",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "76961f39775f87b094f28af739d0d09c9cb4ed459e7141049af5f9ced1576b6c",
+      "summary_sha256": "ceef6c73a0a43a3a740b51bc72338b7e3be6bff1337ef19fb2731544e25cdfad"
+    },
+    {
+      "case": "equal-size-interval-250",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "76961f39775f87b094f28af739d0d09c9cb4ed459e7141049af5f9ced1576b6c",
+      "summary_sha256": "2f79ea3a57f341ccaf51158536e2ad767f884e3be66c965b2f74ef6ddd32d081"
+    },
+    {
+      "case": "equal-size-interval-250",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "76961f39775f87b094f28af739d0d09c9cb4ed459e7141049af5f9ced1576b6c",
+      "summary_sha256": "0d7742b230987b138866744902ee4391e828c078347ad68b0d522eceef1b5d02"
+    },
+    {
+      "case": "equal-size-interval-500",
+      "network_policy": "fifo",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "eca07ba3edd7a6c56912112cf1ef9f3d5045cc0bcb5512e41ad993ad097c6c3c",
+      "summary_sha256": "9ad172ffd251f351836b610fe15e2f9413258669969aa7940f375eddee576460"
+    },
+    {
+      "case": "equal-size-interval-500",
+      "network_policy": "sjf",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "eca07ba3edd7a6c56912112cf1ef9f3d5045cc0bcb5512e41ad993ad097c6c3c",
+      "summary_sha256": "d6279ae592f524433204ef5b7900199299af751381fa9eb9630b408e028ec5a1"
+    },
+    {
+      "case": "equal-size-interval-500",
+      "network_policy": "app-layer-criticality",
+      "status": "completed",
+      "astra_sim_revision": "4ce9ecfe746a3ee5fe47559a11d91644d641fa7f+analytical-single-endpoint-v1+event-timing-v1+arrivals-v1+runtime-network-policy-v1+astra-transfer-phase-v1+runtime-compute-policy-v1+ns3-phase-aware-pg-v1",
+      "hardware_sha256": {
+        "system.json": "cdeeb473d9cd96352e6781fdbeee9ea0f4c69397e1286119290944be0837785d",
+        "network.yml": "95e1be8292dfdb684ec85c0b9e52fcaa972ad8cbed96a0494903134d52f7d847",
+        "remote_memory.json": "a4d8229c75a6425ca081d9dfe77c09cfafd922dbf99d8a72fbb759e115b394c1",
+        "profile.json": "7436e5eb8f50cbb884463c35c04631b62e28c8dae0c148d41e3c3dc69fd0f4c2"
+      },
+      "clock_period_ns": 1,
+      "events_sha256": "eca07ba3edd7a6c56912112cf1ef9f3d5045cc0bcb5512e41ad993ad097c6c3c",
+      "summary_sha256": "c3af69351387e77eabeb9fd56cd61856e557184e47c12695b5a48fb49718a3d6"
+    }
+  ]
+}

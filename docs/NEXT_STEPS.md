@@ -1,10 +1,31 @@
-# Future work
+# Next steps: correctness before broader claims
 
-The four-axis sensitivity study (network bandwidth, latency, topology, and HBM
-bandwidth on a fixed Llama-3.3-70B-dimensioned disaggregated workload) is complete;
-see [RESULTS.md](RESULTS.md) and [INFERENCE_STUDY.md](INFERENCE_STUDY.md). This page
-lists what a follow-on project could add. None of it is required for the current
-study to stand.
+Verified scheduler work is recorded in [SCHEDULER_RESULTS.md](SCHEDULER_RESULTS.md):
+197 full Docker tests and 43 separate scheduler tests passed; 16 compute/network
+matrix runs succeeded. The existing 36 request-latency simulations show a
+mean-latency benefit with worst-latency and makespan tradeoffs, not a universal
+policy win or packet-level/hardware validation. The shared-target Python embedding
+build repair and robust parsing of negative timing records do not resolve the
+separate Llama model issues.
+
+## Correctness priorities
+
+1. **Audit TP4 compute accounting.** The archived Llama runs charge full-layer
+   compute to each rank. Define and test per-rank sharding of FLOPs and memory
+   traffic before regenerating quantitative results.
+2. **Reconcile GQA arithmetic.** Projection FLOPs remain MHA-like despite
+   GQA-aware parameter bytes. Hand-check both FLOPs and byte counts; TP/GQA
+   correctness has not been established.
+3. **Resolve units and metric boundaries.** Reconcile SI/binary bandwidth
+   conventions with simulator serialization. Distinguish absolute KV completion
+   timestamps from handoff durations and recompute derived claims.
+4. **Repair sweep helpers before rerunning.** Fix prompt-parameter forwarding,
+   output naming, and partial-run completeness checks; verify that outputs match
+   requested inputs rather than mixing or accepting incomplete runs.
+5. **Regenerate and review.** Preserve archived curves as exploratory, then rerun
+   corrected workloads with provenance and explicit units. Reassess bandwidth
+   knees, speedups, and vendor comparisons rather than carrying old conclusions
+   forward. See [RESULTS.md](RESULTS.md) and [INFERENCE_STUDY.md](INFERENCE_STUDY.md).
 
 ## Fidelity
 
@@ -27,13 +48,15 @@ study to stand.
 
 ## Scope
 
-- **Concurrent requests.** The current workload is one batch with a bulk handoff.
-  Multiple overlapping requests would allow tail-latency and interference analysis.
-- **Phase-aware network scheduling.** Prioritizing decode traffic over bulk KV
-  traffic was explored and shelved because the analytical backend does not model
-  link queuing and the packet-level effect was small and load-dependent; see the
-  future-work note in [RESULTS.md](RESULTS.md). The C++ patches remain in the image
-  build (inert for this study).
+- **Realistic concurrent requests.** The Llama workload is one batch with a bulk
+  handoff; the separate scheduler study already has deterministic seven-request
+  cases. Extend to realistic arrivals and repeated workloads before drawing
+  serving-tail conclusions.
+- **Packet-level scheduling validation.** Analytical Python network/compute
+  policies are active; see [SCHEDULER_RESULTS.md](SCHEDULER_RESULTS.md). ns-3 is
+  compiled but not exposed as a runner backend. Packet-level queueing and
+  hardware behavior remain unverified; priority metadata alone is not evidence
+  of a packet-level benefit.
 
 ## Verification a follow-on should keep
 
@@ -48,9 +71,10 @@ study to stand.
 The roadmap below preserves the original workload constraints, dependency rules,
 and acceptance criteria for reference when extending or rebuilding the study.
 Its statements about missing features, proposed files, and test counts describe
-that earlier implementation stage, not the current completion status. See
-[RESULTS.md](RESULTS.md) and [INFERENCE_STUDY.md](INFERENCE_STUDY.md) for the
-completed study.
+that earlier implementation stage, not current feature availability or a claim
+that all work is complete. Use the correctness priorities above and
+[SCHEDULER_RESULTS.md](SCHEDULER_RESULTS.md) for current status; the Llama analysis
+in [INFERENCE_STUDY.md](INFERENCE_STUDY.md) remains historical and under review.
 
 ### 1. Establish the workload and modeling choices
 

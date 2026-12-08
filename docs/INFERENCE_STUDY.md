@@ -1,5 +1,16 @@
 # Inference study: what governs disaggregated Llama inference time
 
+> **Review status — exploratory historical analysis.** The student analysis below
+> is preserved, not revalidated. Archived curves charge full-layer compute to each
+> TP4 rank and use MHA-like projection FLOPs despite GQA parameter-byte accounting;
+> TP/GQA modeling is not yet corrected. SI/binary bandwidth discrepancies and
+> absolute KV completion timestamps vs handoff durations remain unresolved, so
+> quantitative knees, speedups, and validation claims below are provisional.
+> Sweep helpers also retain prompt-forwarding, output-naming, and partial-run
+> checking defects. See [correctness priorities](NEXT_STEPS.md) and the separate
+> [verified scheduler report](SCHEDULER_RESULTS.md); scheduler validation is not
+> validation of these Llama curves or packet-level/hardware behavior.
+
 This study measures how a fixed eight-chip disaggregated prefill/decode workload,
 dimensioned like Llama-3.3-70B, responds to four variables, changing exactly one
 at a time:

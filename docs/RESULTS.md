@@ -1,6 +1,26 @@
-# Results: compute vs communication in disaggregated Llama inference
+# Results: scheduler tradeoffs and exploratory Llama sensitivity
 
-This is the project's main result. A fixed eight-chip disaggregated prefill/decode
+## Current status (December 6, 2026)
+
+The verified scheduler result is an **average-latency versus worst-request and
+makespan tradeoff**. With FIFO compute fixed, phase-aware analytical network
+scheduling improved mean request latency in 11 of 12 synthetic cases, but worsened
+worst-request latency in 7 and makespan in 8. SJF produced mixed latency results.
+See [SCHEDULER_RESULTS.md](SCHEDULER_RESULTS.md) for methods, the full comparison,
+archived evidence, reproduction commands, and validation (197 full-suite tests;
+a separate 43-test targeted rerun).
+
+The Llama results below are **historical/exploratory, not final quantitative
+conclusions**. Review found full-layer roofline work charged to each TP4 rank,
+GQA-inconsistent projection FLOPs, and an unresolved GB/s versus GiB/s convention.
+The plotter's KV completion timestamp also includes preceding prefill work; it
+must not be interpreted as isolated KV transfer duration. Numerical verification
+claims below do not resolve these issues. Correct the accounting and regenerate
+curves before relying on absolute times, bandwidth knees, or vendor comparisons.
+
+## Archived Llama sensitivity results
+
+The original study described the following result. A fixed eight-chip disaggregated prefill/decode
 Llama-3.3-70B-dimensioned workload is measured under four independent sweeps, each
 isolating one variable: network bandwidth, network latency, network topology, and
 the accelerator's HBM bandwidth (compute/memory balance).
@@ -103,18 +123,18 @@ Figures: `scheduler/results/fig1_network_bandwidth.png`,
 `fig2_network_latency.png`, `fig3_network_topology.png`,
 `fig4_compute_roofline.png`, with data in `experiment_suite_data.json`.
 
-## Future work: phase-aware network scheduling
+## Current scheduler scope
 
-A phase-aware communication policy (prioritize latency-sensitive decode traffic
-over bulk KV traffic) was explored during the project. Demonstrating it required
-ASTRA-sim's packet-level ns-3 (HPCC RDMA) backend, because the analytical backend
-does not model the link-level packet queuing the policy acts on. The mechanism
-worked and changed packet-level timing, but its measured benefit for this workload
-was small and load-dependent, so it was not pursued as a main result and the Python
-driver was removed to keep the codebase focused on the sensitivity study. The
-corresponding C++ patches remain in the image build (inert for the study workload)
-so the simulator image reproduces exactly; a future project could rebuild the
-policy driver on top of them.
+Runtime Python compute and analytical link-queue scheduling are active and can be
+selected independently with `--policy` and `--network-policy`. The measured
+scheduler findings use a separate many-request workload, not the single-batch
+Llama generator. They do not require or exercise ns-3. The Docker image also
+compiles the patched packet-level backend, but the Python runner exposes only the
+two analytical backends. Analytical arbitration is not detailed packet-buffer
+modeling, and packet-level or hardware validation remains future work.
+
+See [SCHEDULER_RESULTS.md](SCHEDULER_RESULTS.md) rather than inferring current policy
+support from the historical Llama study.
 
 ## Supporting documents
 
